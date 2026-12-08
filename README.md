@@ -6,7 +6,7 @@
 > Conceptual knowledge is not enough. You need conviction that comes from your own experience.
 > Maxim Dorofeev.
 
-A terminal tool for active [spaced repetition](https://en.wikipedia.org/wiki/Spaced_repetition).
+A terminal and Android tool for active [spaced repetition](https://en.wikipedia.org/wiki/Spaced_repetition).
 
 Most spaced repetition systems use "passive" flashcards. This means you simply read a card and then decide how well you remember the information on it. In fact, you need to make an effort to recall it, and that effort is an essential part of spaced repetition.
 
@@ -52,6 +52,23 @@ Or select several decks from a folder:
 ```
 
 
+## Android
+
+The Fyne app in `cmd/android` embeds all nine Markdown decks from `decks/`. It provides
+scrollable deck selection, one global card limit, typed answers, reading cards,
+explicit feedback, round summaries, and missed-card retries in a portrait layout.
+
+Run a development window:
+
+```sh
+go run ./cmd/android
+```
+
+The current Android slice keeps practice in memory and does not save card statistics.
+`FyneApp.toml`, `AndroidManifest.xml`, and the generated placeholder `Icon.png` are
+source inputs in `cmd/android`; normal development builds do not generate an APK.
+
+
 ## Documentation
 
 - [Deck and card syntax](./docs/adr/0001-deck-syntax-and-parsing.md)
@@ -69,4 +86,4 @@ Or select several decks from a folder:
 
 Planned improvements include spaced repetition scheduling, persistent learning progress, and reports.
 
-There may also be a multi-user web version, a mobile version, and an Obsidian plugin.
+There may also be a multi-user web version and an Obsidian plugin.

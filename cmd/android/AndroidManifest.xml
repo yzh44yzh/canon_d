@@ -1,0 +1,32 @@
+<manifest
+	xmlns:android="http://schemas.android.com/apk/res/android"
+	package="{{.JavaPkgPath}}"
+	android:versionCode="{{.Build}}"
+	android:versionName="{{.Version}}">
+
+	<application android:label="{{.Name}}" android:debuggable="{{.Debug}}"
+				 {{if .Icon}}android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"{{end}}>
+	<activity android:name="org.golang.app.GoNativeActivity"
+		android:label="{{.Name}}"
+		android:configChanges="orientation|keyboardHidden|uiMode"
+		android:exported="true"
+		android:screenOrientation="portrait"
+		android:theme="{{if .Splash}}@style/SplashTheme{{else}}@android:style/Theme{{end}}">
+		<meta-data android:name="android.app.lib_name" android:value="{{.LibName}}" />
+		<intent-filter>
+			<action android:name="android.intent.action.MAIN" />
+			<category android:name="android.intent.category.LAUNCHER" />
+		</intent-filter>
+	</activity>
+
+	<receiver android:name="org.golang.app.FyneNotificationReceiver"
+			  android:exported="false" />
+	</application>
+
+	<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+	<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+	<uses-permission android:name="android.permission.INTERNET" />
+	{{- if .Microphone}}
+	<uses-permission android:name="android.permission.RECORD_AUDIO" />
+	{{- end}}
+</manifest>

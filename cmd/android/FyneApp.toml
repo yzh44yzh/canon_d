@@ -1,0 +1,11 @@
+Website = "https://github.com/yzh44yzh/canon_d"
+
+[Details]
+Name = "Canon D"
+ID = "com.github.yzh44yzh.canond"
+Version = "1.0.0"
+Build = 1
+Icon = "Icon.png"
+
+[Migrations]
+fyneDo = true

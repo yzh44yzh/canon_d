@@ -1,10 +1,10 @@
 # User sessions, shuffled retries, and saved statistics
 
-A `Session` owns round state independently of terminal rendering. It checks answers
-and builds retry rounds from missed card occurrences. The TUI translates user input
-into actions on the shared practice coordinator, which sequences session operations
-and checkpoints. Adapters serialize practice actions, session inspection, and
-synchronous saves on their event loop or under one lock. Terminal rendering and
+A `Session` owns round state independently of UI rendering. It checks answers and
+builds retry rounds from missed card occurrences. Terminal and Fyne adapters translate
+user input into actions on the shared practice coordinator, which sequences session
+operations and checkpoints. Adapters serialize practice actions, session inspection,
+and synchronous saves on their event loop or under one lock. Rendering, widgets, and
 file access remain outside the session.
 
 ## Starting a round
@@ -42,12 +42,14 @@ A round tracks its selected cards, current card and answer positions, per-answer
 one correct answer without becoming missed. Merely showing a reading card or
 quitting while it is open records no correct answer. Operations after completion are harmless; `Card` returns an empty card.
 
-The TUI maps Enter to the practice coordinator's advance action. The coordinator
-chooses submission while answering, or `Continue` during feedback or on a reading
-card. It reports whether an answer was submitted, feedback acknowledged, a card
-advanced, or a round completed. The TUI uses those results to clear input and reset
-scrolling without comparing session positions. It ignores ordinary typing during
-feedback. The same Enter press never both submits and acknowledges an answer.
+The TUI maps Enter to the practice coordinator's advance action. Fyne maps its
+Submit/Continue controls and answer-entry submission to the same action. The
+coordinator chooses submission while answering, or `Continue` during feedback or on
+a reading card. It reports whether an answer was submitted, feedback acknowledged, a
+card advanced, or a round completed. Adapters use those results to clear input and
+reset scrolling without comparing session positions. They ignore ordinary typing
+during feedback. One Enter press, button tap, or entry submission never both submits
+and acknowledges an answer.
 
 ## Completion and retry rounds
 
@@ -74,9 +76,12 @@ separate card occurrences have that identity.
 The [history store](0005-saved-answer-totals.md) merges these totals with prior runs,
 without changing answer checking, limits, or retry selection. Saved totals also
 inform the initial weighted ordering; current-run results do not alter that order.
-Sessions contain no file access or terminal rendering. There are no accounts or scheduling
-intervals. Terminal input, colors, borders, and scrolling belong to the
-[TUI](0003-ui-and-color-scheme.md).
+The current Android slice passes no saved-statistics snapshot and a nil `SaveFunc`,
+so its practice remains in memory without opening a history store or claiming
+persistence. Sessions contain no file access or UI rendering. There are no accounts
+or scheduling intervals. Terminal input, colors, borders, and scrolling belong to the
+[TUI](0003-ui-and-color-scheme.md); Fyne widgets and visibility belong to the mobile
+adapter.
 
 ## Implementation
 
@@ -87,3 +92,5 @@ intervals. Terminal input, colors, borders, and scrolling belong to the
 - [Weighted initial selection](../../internal/session/selection.go)
 - [Startup and flags](../../cmd/tui/main.go)
 - [TUI input and summary handling](../../internal/tui/model.go)
+- [Fyne adapter and semantic controls](../../internal/mobile/window.go)
+- [Android startup and nil-save wiring](../../cmd/android/main.go)

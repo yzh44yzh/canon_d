@@ -29,7 +29,10 @@ blank lines. Within card bodies it retains indentation, blank lines, fence marke
 and inline backticks. Concatenating a line's parts reconstructs its `Original` value.
 A body containing fence markers is nonempty even if the fenced block has no answers.
 
-The TUI separately removes backticks from display, expands tabs, filters control characters, wraps text, and inserts numbered placeholders. It does not change the stored answer text. Answer checking belongs to the [session](0002-user-session.md).
+The terminal and Fyne frontends separately remove backticks from display, expand tabs,
+filter control characters, wrap text, and insert numbered placeholders. They do not
+change the stored answer text. Answer checking belongs to the
+[session](0002-user-session.md).
 
 ## Example
 
@@ -60,3 +63,4 @@ rules to the same snapshot; it remains optional and does not change practice par
 - [Parser](../../internal/parser/parser.go)
 - [Parser tests](../../internal/parser/parser_test.go)
 - [File loading and deck naming](../../internal/decks/load.go)
+- [Read-only embedded Android sources](../../decks/embed.go)
