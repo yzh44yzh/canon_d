@@ -1,4 +1,4 @@
-package tui
+package practice_test
 
 import (
 	"errors"
@@ -6,11 +6,12 @@ import (
 
 	domain "com.github.yzh44yzh/canon_d/internal/model"
 	"com.github.yzh44yzh/canon_d/internal/parser"
+	"com.github.yzh44yzh/canon_d/internal/practice"
 	"com.github.yzh44yzh/canon_d/internal/session"
 	"github.com/google/go-cmp/cmp"
 )
 
-func testPractice(t *testing.T, content string) *practice {
+func testSession(t *testing.T, content string) *session.Session {
 	t.Helper()
 
 	s, err := session.NewSession(parser.MakeDeck("test.md", content), 10, nil)
@@ -18,32 +19,42 @@ func testPractice(t *testing.T, content string) *practice {
 		t.Fatal(err)
 	}
 
-	return &practice{session: s}
+	return s
+}
+
+func startPractice(t *testing.T, content string, save practice.SaveFunc) *practice.Coordinator {
+	t.Helper()
+
+	p := practice.New(save)
+	p.Start(testSession(t, content))
+
+	return p
 }
 
 func TestPracticeQuitSavesUnfinishedCard(t *testing.T) {
-	p := testPractice(t, "# Card\n`one` and `two`")
 	var saved []map[domain.CardIdentity]domain.CardStatistics
-	p.save = func(s *session.Session) error {
+	p := startPractice(t, "# Card\n`one` and `two`", func(s *session.Session) error {
 		saved = append(saved, s.Statistics())
+
 		return nil
-	}
-	p.present(false)
-	if len(p.session.Statistics()) != 0 {
+	})
+
+	p.Present(false)
+	if len(p.Session().Statistics()) != 0 {
 		t.Fatal("hidden cards must not count as shows")
 	}
 
-	p.present(true)
-	p.present(true)
-	if got := p.advance("one"); got != answerSubmitted {
+	p.Present(true)
+	p.Present(true)
+	if got := p.Advance("one"); got != practice.AnswerSubmitted {
 		t.Fatalf("submission transition: %v", got)
 	}
 
-	if len(saved) != 0 || !p.session.AwaitingContinue() {
+	if len(saved) != 0 || !p.Session().AwaitingContinue() {
 		t.Fatal("submission must await acknowledgement without saving")
 	}
 
-	p.quit()
+	p.Quit()
 	want := []map[domain.CardIdentity]domain.CardStatistics{
 		{{Deck: "test.md", Header: "Card"}: {Shows: 1, CorrectAnswers: 1}},
 	}
@@ -53,47 +64,48 @@ func TestPracticeQuitSavesUnfinishedCard(t *testing.T) {
 }
 
 func TestPracticeCompletedAndRetryCheckpoints(t *testing.T) {
-	p := testPractice(t, "# Card\n`answer`")
 	var saved []map[domain.CardIdentity]domain.CardStatistics
-	p.save = func(s *session.Session) error {
+	p := startPractice(t, "# Card\n`answer`", func(s *session.Session) error {
 		if !s.Done() {
 			t.Fatal("round checkpoint must follow completion")
 		}
 
 		saved = append(saved, s.Statistics())
+
 		return nil
-	}
-	p.present(true)
-	if got := p.repeat(); got != practiceUnchanged {
+	})
+
+	p.Present(true)
+	if got := p.Repeat(); got != practice.Unchanged {
 		t.Fatal("unfinished rounds cannot repeat")
 	}
 
-	p.advance("wrong")
-	if got := p.advance(""); got != roundCompleted || len(saved) != 1 {
+	p.Advance("wrong")
+	if got := p.Advance(""); got != practice.RoundCompleted || len(saved) != 1 {
 		t.Fatal("round completion must checkpoint before returning")
 	}
 
-	p.present(true)
-	if got := p.advance(""); got != practiceUnchanged || len(saved) != 1 {
+	p.Present(true)
+	if got := p.Advance(""); got != practice.Unchanged || len(saved) != 1 {
 		t.Fatal("completed rounds must not advance or checkpoint again")
 	}
 
-	if got := p.repeat(); got != retryStarted || len(saved) != 1 {
+	if got := p.Repeat(); got != practice.RetryStarted || len(saved) != 1 {
 		t.Fatal("retry must restart missed cards without a checkpoint")
 	}
 
-	p.present(true)
-	p.present(true)
-	p.advance("answer")
-	if got := p.advance(""); got != roundCompleted || len(saved) != 2 {
+	p.Present(true)
+	p.Present(true)
+	p.Advance("answer")
+	if got := p.Advance(""); got != practice.RoundCompleted || len(saved) != 2 {
 		t.Fatal("retry completion must checkpoint before returning")
 	}
 
-	if got := p.repeat(); got != practiceUnchanged {
+	if got := p.Repeat(); got != practice.Unchanged {
 		t.Fatal("a round without misses cannot repeat")
 	}
 
-	p.quit()
+	p.Quit()
 	id := domain.CardIdentity{Deck: "test.md", Header: "Card"}
 	want := []map[domain.CardIdentity]domain.CardStatistics{
 		{id: {Shows: 1, IncorrectAnswers: 1}},
@@ -106,33 +118,34 @@ func TestPracticeCompletedAndRetryCheckpoints(t *testing.T) {
 }
 
 func TestPracticeReportsAcknowledgementAndCardAdvancement(t *testing.T) {
-	p := testPractice(t, "# Card\n`one` and `two`")
-	p.present(true)
-	p.advance("one")
-	if p.acceptingAnswer() {
+	p := startPractice(t, "# Card\n`one` and `two`", nil)
+	p.Present(true)
+	p.Advance("one")
+	if p.AcceptingAnswer() {
 		t.Fatal("typing must be disabled during feedback")
 	}
 
-	if got := p.advance("ignored"); got != feedbackAcknowledged || !p.acceptingAnswer() {
+	got := p.Advance("ignored")
+	if got != practice.FeedbackAcknowledged || !p.AcceptingAnswer() {
 		t.Fatal("acknowledgement must expose the next answer without submitting it")
 	}
 
-	if p.session.AnswerIndex() != 1 || p.session.AwaitingContinue() {
+	if p.Session().AnswerIndex() != 1 || p.Session().AwaitingContinue() {
 		t.Fatal("acknowledgement must advance exactly one answer")
 	}
 
-	p = testPractice(t, "# One\nReading\n# Two\nMore reading")
-	p.present(true)
-	if p.acceptingAnswer() || p.advance("") != cardAdvanced {
+	p = startPractice(t, "# One\nReading\n# Two\nMore reading", nil)
+	p.Present(true)
+	if p.AcceptingAnswer() || p.Advance("") != practice.CardAdvanced {
 		t.Fatal("reading cards must advance without answer submission")
 	}
 
-	p.present(true)
-	if got := p.advance(""); got != roundCompleted {
+	p.Present(true)
+	if got := p.Advance(""); got != practice.RoundCompleted {
 		t.Fatalf("last reading card must complete the round: %v", got)
 	}
 
-	for _, total := range p.session.Statistics() {
+	for _, total := range p.Session().Statistics() {
 		if total != (domain.CardStatistics{Shows: 1, CorrectAnswers: 1}) {
 			t.Fatalf("reading card statistics: %+v", total)
 		}
@@ -147,61 +160,51 @@ func TestPracticeSaveFailureBlocksFurtherActions(t *testing.T) {
 		}
 
 		t.Run(name, func(t *testing.T) {
-			p := testPractice(t, "# Card\n`answer`")
 			want := errors.New("disk unavailable")
 			calls := 0
-			p.save = func(*session.Session) error {
+			p := startPractice(t, "# Card\n`answer`", func(*session.Session) error {
 				calls++
+
 				return want
+			})
+
+			if p.Err() != nil {
+				t.Fatal("practice must start without a checkpoint error")
 			}
 
 			if completed {
-				p.present(true)
-				p.advance("wrong")
-				p.advance("")
+				p.Present(true)
+				p.Advance("wrong")
+				got := p.Advance("")
+				if got != practice.RoundCompleted || !p.Session().Done() {
+					t.Fatalf("round did not stay complete: %v", got)
+				}
 			} else {
-				p.quit()
+				p.Quit()
 			}
 
-			before := p.session.Statistics()
-			original := p.session
-			p.present(true)
-			advanced, repeated := p.advance("answer"), p.repeat()
-			if advanced != practiceUnchanged || repeated != practiceUnchanged {
+			before := p.Session().Statistics()
+			original := p.Session()
+			p.Present(true)
+			advanced, repeated := p.Advance("answer"), p.Repeat()
+			if advanced != practice.Unchanged || repeated != practice.Unchanged {
 				t.Fatal("failed practice must reject further transitions")
 			}
 
-			p.start(testPractice(t, "# Other\nReading").session)
-			p.quit()
-			if !errors.Is(p.err, want) || calls != 1 || p.session != original {
+			p.Start(testSession(t, "# Other\nReading"))
+			p.Checkpoint()
+			p.Quit()
+			if !errors.Is(p.Err(), want) || calls != 1 || p.Session() != original {
 				t.Fatal("failure must block saves and session replacement")
 			}
 
-			if p.acceptingAnswer() {
+			if p.AcceptingAnswer() {
 				t.Fatal("failed practice must disable answer input")
 			}
 
-			if diff := cmp.Diff(before, p.session.Statistics()); diff != "" {
+			if diff := cmp.Diff(before, p.Session().Statistics()); diff != "" {
 				t.Fatalf("failed practice changed statistics: %s", diff)
 			}
 		})
-	}
-}
-
-func TestPracticeWithoutSessionHasNoEffects(t *testing.T) {
-	p := &practice{save: func(*session.Session) error {
-		t.Fatal("practice before selection must not checkpoint")
-		return nil
-	}}
-	p.present(true)
-	p.quit()
-	if p.advance("") != practiceUnchanged || p.repeat() != practiceUnchanged {
-		t.Fatal("practice before selection must ignore transitions")
-	}
-
-	p.start(testPractice(t, "# Card\nReading").session)
-	p.present(true)
-	if len(p.session.Statistics()) != 1 {
-		t.Fatal("starting selected practice must enable presentation recording")
 	}
 }

@@ -79,8 +79,8 @@ The design was confirmed before implementation.
   rewriting the file. [History CSV validation](0008-history-csv-validation.md)
   defines the confirmed identity rules, counter consistency, and diagnostics.
 - [The terminal adapter](../../internal/tui/model.go) reports display eligibility
-  and translates keys into semantic practice actions. A private
-  [practice coordinator](../../internal/tui/practice.go) sequences session transitions,
+  and translates keys into semantic practice actions. The shared
+  [practice coordinator](../../internal/practice/practice.go) sequences session transitions,
   records eligible presentations, and invokes the injected save function at round
   completion and on Ctrl+C. Checkpoints are synchronous: a completed-round action
   returns only after saving, before the summary is shown. The coordinator retains
@@ -89,7 +89,7 @@ The design was confirmed before implementation.
   failures after the terminal UI exits. Deck discovery and selection retain their
   existing owners. The coordinator starts with an existing session and performs no
   file access itself.
-- [Coordinator tests](../../internal/tui/practice_test.go) exercise lifecycle decisions
+- [Coordinator tests](../../internal/practice/practice_test.go) exercise lifecycle decisions
   without terminal messages. [TUI statistics tests](../../internal/tui/statistics_test.go)
   retain visibility and key-mapping checks plus a real-history partial-card save.
 

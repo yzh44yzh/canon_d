@@ -6,11 +6,18 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"com.github.yzh44yzh/canon_d/internal/parser"
+	"com.github.yzh44yzh/canon_d/internal/practice"
 	"com.github.yzh44yzh/canon_d/internal/session"
 	"github.com/charmbracelet/x/ansi"
 )
 
 func testModel(t *testing.T, content string) *model {
+	t.Helper()
+
+	return testModelWithSave(t, content, nil)
+}
+
+func testModelWithSave(t *testing.T, content string, save practice.SaveFunc) *model {
 	t.Helper()
 
 	deck := parser.MakeDeck("test", content)
@@ -19,7 +26,7 @@ func testModel(t *testing.T, content string) *model {
 		t.Fatal(err)
 	}
 
-	m := newModel(session, DefaultColorScheme)
+	m := newModel(session, DefaultColorScheme, save)
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	m.Init()
 
@@ -60,12 +67,12 @@ func TestWholeCardMasksAndRevealsSequentially(t *testing.T) {
 	}
 
 	press(m, 'q')
-	if m.input.Value() != "wrong" || !m.practice.session.AwaitingContinue() {
+	if m.input.Value() != "wrong" || !m.practice.Session().AwaitingContinue() {
 		t.Fatal("typing during feedback must not submit or advance")
 	}
 
 	press(m, tea.KeyEnter)
-	if m.practice.session.AnswerIndex() != 1 || m.input.Value() != "" {
+	if m.practice.Session().AnswerIndex() != 1 || m.input.Value() != "" {
 		t.Fatal("acknowledgement should advance and clear input")
 	}
 
@@ -76,12 +83,12 @@ func TestWholeCardMasksAndRevealsSequentially(t *testing.T) {
 	}
 
 	press(m, tea.KeyEnter)
-	if !m.practice.session.Done() || !strings.Contains(m.View().Content, "Missed cards: 1") {
+	if !m.practice.Session().Done() || !strings.Contains(m.View().Content, "Missed cards: 1") {
 		t.Fatal("missing session summary")
 	}
 
 	press(m, tea.KeyEnter)
-	if m.practice.session.Done() || strings.Contains(m.View().Content, "secret-one") {
+	if m.practice.Session().Done() || strings.Contains(m.View().Content, "secret-one") {
 		t.Fatal("repeat should hide all answers again")
 	}
 }
@@ -152,7 +159,7 @@ func TestTerminalBelowMinimumHeight(t *testing.T) {
 	}
 
 	press(m, tea.KeyEnter)
-	if m.practice.session.AwaitingContinue() {
+	if m.practice.Session().AwaitingContinue() {
 		t.Fatal("Enter must not submit while the card is hidden")
 	}
 }
@@ -188,7 +195,7 @@ func TestActiveAnswerScrollsAndResizes(t *testing.T) {
 func TestReadingCardsAndSummaryChoices(t *testing.T) {
 	m := testModel(t, "# Read\nVisible\n")
 	press(m, tea.KeyEnter)
-	if !m.practice.session.Done() || press(m, tea.KeyEnter) == nil {
+	if !m.practice.Session().Done() || press(m, tea.KeyEnter) == nil {
 		t.Fatal("reading card should advance to summary and allow exit")
 	}
 

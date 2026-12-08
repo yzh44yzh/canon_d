@@ -8,6 +8,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
+	"com.github.yzh44yzh/canon_d/internal/practice"
 	"com.github.yzh44yzh/canon_d/internal/session"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -15,7 +16,7 @@ import (
 type model struct {
 	styles    uiStyles
 	picker    *deckPicker
-	practice  practice
+	practice  *practice.Coordinator
 	input     textinput.Model
 	viewport  viewport.Model
 	width     int
@@ -25,17 +26,16 @@ type model struct {
 }
 
 func Run(s *session.Session, save func(*session.Session) error) error {
-	return runModel(newModel(s, DefaultColorScheme), save)
+	return runModel(newModel(s, DefaultColorScheme, save))
 }
 
-func runModel(m *model, save func(*session.Session) error) error {
-	m.practice.save = save
+func runModel(m *model) error {
 	_, err := tea.NewProgram(m).Run()
 
-	return errors.Join(err, m.practice.err)
+	return errors.Join(err, m.practice.Err())
 }
 
-func newModel(session *session.Session, scheme ColorScheme) *model {
+func newModel(s *session.Session, scheme ColorScheme, save practice.SaveFunc) *model {
 	styles := scheme.styles()
 	input := textinput.New()
 	input.SetStyles(styles.input)
@@ -43,9 +43,10 @@ func newModel(session *session.Session, scheme ColorScheme) *model {
 	input.Placeholder = "Type the missing text"
 
 	m := &model{
-		styles: styles, practice: practice{session: session},
+		styles: styles, practice: practice.New(save),
 		input: input, viewport: viewport.New(),
 	}
+	m.practice.Start(s)
 	m.resize(80, 24)
 
 	return m
@@ -62,7 +63,7 @@ func (m *model) Init() tea.Cmd {
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	defer func() {
 		visible := m.sizeKnown && m.width >= 20 && m.height >= 11 && m.picker == nil
-		m.practice.present(visible)
+		m.practice.Present(visible)
 	}()
 
 	switch msg := msg.(type) {
@@ -73,7 +74,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" {
-			m.practice.quit()
+			m.practice.Quit()
 
 			return m, tea.Quit
 		}
@@ -97,13 +98,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
-		if m.practice.session.Done() {
+		if m.practice.Session().Done() {
 			return m.updateSummary(msg)
 		}
 
 		if msg.String() == "enter" {
-			m.applyTransition(m.practice.advance(m.input.Value()))
-			if m.practice.err != nil {
+			m.applyTransition(m.practice.Advance(m.input.Value()))
+			if m.practice.Err() != nil {
 				return m, tea.Quit
 			}
 
@@ -117,7 +118,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	if m.practice.acceptingAnswer() {
+	if m.practice.AcceptingAnswer() {
 		var cmd tea.Cmd
 		m.input, cmd = m.input.Update(msg)
 
@@ -128,7 +129,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) updateSummary(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	if m.practice.session.MissedCount() == 0 {
+	if m.practice.Session().MissedCount() == 0 {
 		if msg.String() == "enter" {
 			return m, tea.Quit
 		}
@@ -144,7 +145,7 @@ func (m *model) updateSummary(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 
-		m.applyTransition(m.practice.repeat())
+		m.applyTransition(m.practice.Repeat())
 		m.refreshCard()
 
 		return m, m.input.Focus()
@@ -166,7 +167,7 @@ func (m *model) resize(width, height int) {
 }
 
 func (m *model) refreshCard() {
-	if m.practice.session == nil || m.practice.session.Done() {
+	if s := m.practice.Session(); s == nil || s.Done() {
 		return
 	}
 
@@ -179,7 +180,7 @@ func (m *model) refreshCard() {
 
 // renderCard wraps display text only; the session retains the original answers.
 func (m *model) renderCard(width int) (string, int) {
-	session := m.practice.session
+	session := m.practice.Session()
 	var rows []string
 	answer, activeRow := 0, -1
 
@@ -266,7 +267,7 @@ func (m *model) cardPanel() string {
 	border := m.styles.panel.GetBorderStyle()
 	border.BottomLeft, border.BottomRight = "├", "┤"
 	header := ansi.Truncate(
-		displayText(m.practice.session.Card().Header.Show()), max(1, m.width-2), "…",
+		displayText(m.practice.Session().Card().Header.Show()), max(1, m.width-2), "…",
 	)
 	headerPanel := m.styles.panel.Border(border).Width(m.width).Render(header)
 	contentPanel := m.styles.panel.BorderTop(false).Width(m.width).Render(m.viewport.View())
@@ -276,7 +277,7 @@ func (m *model) cardPanel() string {
 
 func (m *model) View() tea.View {
 	var content string
-	session := m.practice.session
+	session := m.practice.Session()
 
 	switch {
 	case !m.sizeKnown:
@@ -358,11 +359,11 @@ func (m *model) View() tea.View {
 }
 
 // applyTransition keeps terminal effects separate from practice decisions.
-func (m *model) applyTransition(transition practiceTransition) {
+func (m *model) applyTransition(transition practice.Transition) {
 	switch transition {
-	case feedbackAcknowledged:
+	case practice.FeedbackAcknowledged:
 		m.input.Reset()
-	case cardAdvanced, roundCompleted, retryStarted:
+	case practice.CardAdvanced, practice.RoundCompleted, practice.RetryStarted:
 		m.input.Reset()
 		m.viewport.GotoTop()
 	}

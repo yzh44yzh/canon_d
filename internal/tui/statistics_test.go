@@ -12,11 +12,12 @@ import (
 	"com.github.yzh44yzh/canon_d/internal/history"
 	domain "com.github.yzh44yzh/canon_d/internal/model"
 	"com.github.yzh44yzh/canon_d/internal/parser"
+	"com.github.yzh44yzh/canon_d/internal/practice"
 	"com.github.yzh44yzh/canon_d/internal/session"
 	"github.com/google/go-cmp/cmp"
 )
 
-func connectHistory(t *testing.T, m *model) string {
+func testHistory(t *testing.T) (string, practice.SaveFunc) {
 	t.Helper()
 
 	dir := t.TempDir()
@@ -26,9 +27,9 @@ func connectHistory(t *testing.T, m *model) string {
 	}
 
 	t.Cleanup(func() { store.Close() })
-	m.practice.save = func(s *session.Session) error { return store.Save(s.Statistics()) }
-
-	return filepath.Join(dir, ".canon_d.csv")
+	return filepath.Join(dir, ".canon_d.csv"), func(s *session.Session) error {
+		return store.Save(s.Statistics())
+	}
 }
 
 func checkSavedRow(t *testing.T, path string, row []string) {
@@ -55,13 +56,13 @@ func checkSavedRow(t *testing.T, path string, row []string) {
 }
 
 func TestCtrlCSavesPartialCardDuringFeedback(t *testing.T) {
-	m := testModel(t, "# Card\n`one` and `two`")
-	path := connectHistory(t, m)
+	path, save := testHistory(t)
+	m := testModelWithSave(t, "# Card\n`one` and `two`", save)
 	m.input.SetValue("one")
 	press(m, tea.KeyEnter)
 	m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
-	if m.practice.err != nil {
-		t.Fatal(m.practice.err)
+	if m.practice.Err() != nil {
+		t.Fatal(m.practice.Err())
 	}
 
 	checkSavedRow(t, path, []string{"test", "Card", "1", "1", "0"})
@@ -75,8 +76,8 @@ func TestReadingCompletionSavesSuccess(t *testing.T) {
 		}
 
 		t.Run(name, func(t *testing.T) {
-			m := testModel(t, "# Read\nReading")
-			path := connectHistory(t, m)
+			path, save := testHistory(t)
+			m := testModelWithSave(t, "# Read\nReading", save)
 			correct := "0"
 			if complete {
 				press(m, tea.KeyEnter)
@@ -85,8 +86,8 @@ func TestReadingCompletionSavesSuccess(t *testing.T) {
 			}
 
 			m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
-			if m.practice.err != nil {
-				t.Fatal(m.practice.err)
+			if m.practice.Err() != nil {
+				t.Fatal(m.practice.Err())
 			}
 
 			checkSavedRow(t, path, []string{"test", "Read", "1", correct, "0"})
@@ -101,7 +102,7 @@ func TestShowWaitsForVisibleCardAndIgnoresRedraws(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	m := newModel(s, DefaultColorScheme)
+	m := newModel(s, DefaultColorScheme, nil)
 	m.View()
 	m.Update(tea.WindowSizeMsg{Width: 19, Height: 10})
 	m.View()
@@ -125,12 +126,15 @@ func TestShowWaitsForVisibleCardAndIgnoresRedraws(t *testing.T) {
 }
 
 func TestSelectionHasNoShowsBeforePractice(t *testing.T) {
-	m := newSelectionModel([]decks.Entry{pickerEntry("a.md")}, 1, nil, DefaultColorScheme)
 	saves := 0
-	m.practice.save = func(*session.Session) error {
+	save := func(*session.Session) error {
 		saves++
+
 		return nil
 	}
+	m := newSelectionModel(
+		[]decks.Entry{pickerEntry("a.md")}, 1, nil, DefaultColorScheme, save,
+	)
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	if saves != 0 {
@@ -142,17 +146,16 @@ func TestSelectionHasNoShowsBeforePractice(t *testing.T) {
 	want := map[domain.CardIdentity]domain.CardStatistics{
 		{Deck: "a.md", Header: "Card"}: {Shows: 1},
 	}
-	if diff := cmp.Diff(want, m.practice.session.Statistics()); diff != "" {
+	if diff := cmp.Diff(want, m.practice.Session().Statistics()); diff != "" {
 		t.Fatalf("starting practice must record its first card: %s", diff)
 	}
 }
 
 func TestSaveFailureStopsPractice(t *testing.T) {
-	m := testModel(t, "# Read\nReading")
 	want := errors.New("disk unavailable")
-	m.practice.save = func(*session.Session) error { return want }
+	m := testModelWithSave(t, "# Read\nReading", func(*session.Session) error { return want })
 	cmd := press(m, tea.KeyEnter)
-	if !errors.Is(m.practice.err, want) || cmd == nil {
+	if !errors.Is(m.practice.Err(), want) || cmd == nil {
 		t.Fatal("failed save must retain the error and stop practice")
 	}
 
@@ -183,10 +186,9 @@ func TestUnpersistableCardStopsAtCheckpointAndPreservesHistory(t *testing.T) {
 			}
 
 			t.Cleanup(func() { store.Close() })
-			m := testModel(t, "#\nReading")
-			m.practice.save = func(s *session.Session) error {
+			m := testModelWithSave(t, "#\nReading", func(s *session.Session) error {
 				return store.Save(s.Statistics())
-			}
+			})
 
 			var cmd tea.Cmd
 
@@ -196,7 +198,7 @@ func TestUnpersistableCardStopsAtCheckpointAndPreservesHistory(t *testing.T) {
 				cmd = press(m, tea.KeyEnter)
 			}
 
-			if m.practice.err == nil || cmd == nil {
+			if m.practice.Err() == nil || cmd == nil {
 				t.Fatal("invalid save must stop practice")
 			}
 
@@ -209,5 +211,36 @@ func TestUnpersistableCardStopsAtCheckpointAndPreservesHistory(t *testing.T) {
 				t.Fatal("unpersistable card changed saved history")
 			}
 		})
+	}
+}
+
+func TestRetryPresentationFollowsRoundCheckpoint(t *testing.T) {
+	id := domain.CardIdentity{Deck: "test", Header: "Card"}
+	var saved []domain.CardStatistics
+
+	m := testModelWithSave(t, "# Card\n`answer`", func(s *session.Session) error {
+		saved = append(saved, s.Statistics()[id])
+
+		return nil
+	})
+
+	m.input.SetValue("wrong")
+	press(m, tea.KeyEnter)
+	press(m, tea.KeyEnter)
+
+	wantSaved := []domain.CardStatistics{{Shows: 1, IncorrectAnswers: 1}}
+	if diff := cmp.Diff(wantSaved, saved); diff != "" {
+		t.Fatalf("saves before the summary is rendered (-want +got):\n%s", diff)
+	}
+
+	press(m, tea.KeyEnter)
+	s := m.practice.Session()
+	if s.Done() || s.Statistics()[id].Shows != 2 {
+		t.Fatal("retry must record its first show during the update")
+	}
+
+	m.View()
+	if len(saved) != 1 || s.Statistics()[id].Shows != 2 {
+		t.Fatal("retry and rendering must leave the checkpoint and show count unchanged")
 	}
 }

@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"com.github.yzh44yzh/canon_d/internal/decks"
 	domain "com.github.yzh44yzh/canon_d/internal/model"
+	"com.github.yzh44yzh/canon_d/internal/practice"
 	"com.github.yzh44yzh/canon_d/internal/session"
 )
 
@@ -24,15 +25,15 @@ func RunSelection(
 	history map[domain.CardIdentity]domain.CardStatistics,
 	save func(*session.Session) error,
 ) error {
-	return runModel(newSelectionModel(entries, limit, history, DefaultColorScheme), save)
+	return runModel(newSelectionModel(entries, limit, history, DefaultColorScheme, save))
 }
 
 func newSelectionModel(
 	entries []decks.Entry, limit int,
 	history map[domain.CardIdentity]domain.CardStatistics,
-	scheme ColorScheme,
+	scheme ColorScheme, save practice.SaveFunc,
 ) *model {
-	m := newModel(nil, scheme)
+	m := newModel(nil, scheme, save)
 	m.picker = &deckPicker{
 		entries: entries, selected: make([]bool, len(entries)), limit: limit,
 		history: history,
@@ -96,7 +97,7 @@ func (m *model) updatePicker(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
-		m.practice.start(s)
+		m.practice.Start(s)
 		m.picker = nil
 		m.refreshCard()
 

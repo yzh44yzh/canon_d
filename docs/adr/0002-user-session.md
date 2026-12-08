@@ -2,8 +2,10 @@
 
 A `Session` owns round state independently of terminal rendering. It checks answers
 and builds retry rounds from missed card occurrences. The TUI translates user input
-into actions on a private practice coordinator, which sequences session operations
-and checkpoints. Terminal rendering and file access remain outside the session.
+into actions on the shared practice coordinator, which sequences session operations
+and checkpoints. Adapters serialize practice actions, session inspection, and
+synchronous saves on their event loop or under one lock. Terminal rendering and
+file access remain outside the session.
 
 ## Starting a round
 
@@ -79,7 +81,7 @@ intervals. Terminal input, colors, borders, and scrolling belong to the
 ## Implementation
 
 - [Session and round transitions](../../internal/session/session.go)
-- [Practice actions and checkpoint sequencing](../../internal/tui/practice.go)
+- [Practice actions and checkpoint sequencing](../../internal/practice/practice.go)
 - [Answer matching, limits, reading cards, and duplicate occurrence tests](../../internal/session/session_test.go)
 - [Cumulative show and answer tracking](../../internal/session/statistics.go)
 - [Weighted initial selection](../../internal/session/selection.go)

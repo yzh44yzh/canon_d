@@ -27,7 +27,7 @@ func TestColorSchemeReachesUI(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	m := newModel(session, scheme)
+	m := newModel(session, scheme, nil)
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	m.Init()
 	wantStyles := scheme.styles()
