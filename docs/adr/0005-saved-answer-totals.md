@@ -55,9 +55,12 @@ statistics`. Either error keeps the failure visible, blocks a successful exit, a
 never silently retried or cleared. An invalid startup file or a rejected save stops
 the operation without rewriting previous data.
 
-Restart restores totals, not card or answer positions. Uninstall, clearing app data,
-process death after the last checkpoint, and power loss carry no stronger guarantee
-than the existing store provides. Parent-directory synchronization is not claimed.
+Restart restores totals, not card or answer positions. Android backgrounding calls
+the same synchronous, idempotent checkpoint through Fyne's exited-foreground hook,
+with the stopped hook as a secondary safety net; foreground never checkpoints.
+Uninstall, clearing app data, process death after the last checkpoint, and power
+loss carry no stronger guarantee than the existing store provides. Parent-directory
+synchronization and kill-time lock release are not claimed.
 
 ## CSV format
 

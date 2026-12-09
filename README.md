@@ -65,9 +65,11 @@ go run ./cmd/android
 ```
 
 Card statistics are saved in the app's private on-device storage and reused on the
-next launch. This history is independent of the terminal history; no account,
-network service, or external storage is involved. Clearing app data or uninstalling
-removes it.
+next launch. Backgrounding checkpoints current results synchronously. A restart
+restores totals, not the card or answer position; a process killed after the last
+checkpoint loses only later work. This history is independent of the terminal
+history; no account, network service, or external storage is involved. Clearing app
+data or uninstalling removes it.
 
 `FyneApp.toml`, `AndroidManifest.xml`, and the generated placeholder `Icon.png` are
 source inputs in `cmd/android`; normal development builds do not generate an APK.

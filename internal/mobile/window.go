@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 
 	"com.github.yzh44yzh/canon_d/internal/history"
 	"com.github.yzh44yzh/canon_d/internal/model"
@@ -29,6 +30,7 @@ type ui struct {
 	finished          bool
 	finishErr         error
 	start             sessionStarter
+	mu                sync.Mutex
 }
 
 type sessionStarter func(
@@ -98,6 +100,12 @@ func newWindow(
 	}
 	u.window = application.NewWindow("Canon D")
 	u.notice.Wrapping = fyne.TextWrapWord
+
+	lifecycle := application.Lifecycle()
+	lifecycle.SetOnExitedForeground(u.checkpoint)
+	lifecycle.SetOnStopped(u.checkpoint)
+	lifecycle.SetOnEnteredForeground(u.showForegroundError)
+
 	if options.store != nil {
 		u.window.SetOnClosed(func() { _ = u.finish() })
 	}
@@ -162,6 +170,9 @@ func (u *ui) selectedDecks() []model.Deck {
 }
 
 func (u *ui) startPractice(rawLimit string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+
 	limit, err := strconv.Atoi(strings.TrimSpace(rawLimit))
 	if err != nil || limit <= 0 {
 		u.notice.SetText("Card limit must be a positive integer")
@@ -267,6 +278,9 @@ func (u *ui) answerPanel(s *session.Session, expected string) fyne.CanvasObject 
 }
 
 func (u *ui) advance() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+
 	transition := u.practice.Advance(u.draft)
 	switch transition {
 	case practice.FeedbackAcknowledged, practice.CardAdvanced,
@@ -284,7 +298,36 @@ func (u *ui) advance() {
 func (u *ui) showPracticeError() {
 	if err := u.practice.Err(); err != nil {
 		u.notice.SetText("Save failed: " + err.Error())
+	}
+}
+
+func (u *ui) showCurrentScreen() {
+	if u.practice.Session() == nil {
+		u.showSelection()
+	} else {
 		u.showPractice()
+	}
+}
+
+func (u *ui) checkpoint() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+
+	if u.finished {
+		return
+	}
+
+	u.practice.Checkpoint()
+	u.showPracticeError()
+}
+
+func (u *ui) showForegroundError() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+
+	u.showPracticeError()
+	if u.practice.Err() != nil {
+		u.showCurrentScreen()
 	}
 }
 
@@ -306,12 +349,23 @@ func (u *ui) showSummary() {
 }
 
 func (u *ui) quit() {
-	if u.finish() == nil {
+	u.mu.Lock()
+	err := u.finishLocked()
+	u.mu.Unlock()
+
+	if err == nil {
 		u.window.Close()
 	}
 }
 
 func (u *ui) finish() error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+
+	return u.finishLocked()
+}
+
+func (u *ui) finishLocked() error {
 	if u.finished {
 		return u.finishErr
 	}
@@ -341,16 +395,15 @@ func (u *ui) finish() error {
 	}
 
 	u.notice.SetText(strings.Join(messages, "\n"))
-	if u.practice.Session() == nil {
-		u.showSelection()
-	} else {
-		u.showPractice()
-	}
+	u.showCurrentScreen()
 
 	return u.finishErr
 }
 
 func (u *ui) repeat() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+
 	if u.practice.Repeat() != practice.RetryStarted {
 		return
 	}

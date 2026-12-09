@@ -78,10 +78,18 @@ without changing answer checking, limits, or retry selection. Saved totals also
 inform the initial weighted ordering; current-run results do not alter that order.
 The Android app opens one app-private history store, passes its startup statistics
 snapshot to new rounds, saves cumulative results at the existing checkpoints, and
-closes that store once after the final checkpoint. Checkpoint and close errors have
-distinct plain-text labels; both remain visible and block a successful exit without
-retry or reset. It restores totals, not in-progress round state. Sessions contain no
-file access or UI rendering. There are no accounts or scheduling intervals. Terminal input, colors, borders, and scrolling belong to the
+closes that store once after the final checkpoint. Fyne's `SetOnExitedForeground`
+and `SetOnStopped` callbacks call the shared synchronous `Checkpoint`; the first is
+primary and the second is an idempotent safety net. `SetOnEnteredForeground` only
+surfaces a sticky error and performs no practice action. Fyne delivers foreground
+and background hooks inline and queues stopped onto the same driver loop; the
+adapter also serializes its practice operations with one mutex. The app creates no
+background goroutines and uses no `fyne.DoAndWait`. A process that survives
+backgrounding keeps the same session; a new process restores totals but not card,
+answer, or retry positions. Checkpoint
+and close errors have distinct plain-text labels; both remain visible and block a
+successful exit without retry or reset. Sessions contain no file access or UI
+rendering. There are no accounts or scheduling intervals. Terminal input, colors, borders, and scrolling belong to the
 [TUI](0003-ui-and-color-scheme.md); Fyne widgets and visibility belong to the mobile
 adapter.
 
