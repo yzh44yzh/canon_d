@@ -76,10 +76,12 @@ separate card occurrences have that identity.
 The [history store](0005-saved-answer-totals.md) merges these totals with prior runs,
 without changing answer checking, limits, or retry selection. Saved totals also
 inform the initial weighted ordering; current-run results do not alter that order.
-The current Android slice passes no saved-statistics snapshot and a nil `SaveFunc`,
-so its practice remains in memory without opening a history store or claiming
-persistence. Sessions contain no file access or UI rendering. There are no accounts
-or scheduling intervals. Terminal input, colors, borders, and scrolling belong to the
+The Android app opens one app-private history store, passes its startup statistics
+snapshot to new rounds, saves cumulative results at the existing checkpoints, and
+closes that store once after the final checkpoint. Checkpoint and close errors have
+distinct plain-text labels; both remain visible and block a successful exit without
+retry or reset. It restores totals, not in-progress round state. Sessions contain no
+file access or UI rendering. There are no accounts or scheduling intervals. Terminal input, colors, borders, and scrolling belong to the
 [TUI](0003-ui-and-color-scheme.md); Fyne widgets and visibility belong to the mobile
 adapter.
 
@@ -93,4 +95,4 @@ adapter.
 - [Startup and flags](../../cmd/tui/main.go)
 - [TUI input and summary handling](../../internal/tui/model.go)
 - [Fyne adapter and semantic controls](../../internal/mobile/window.go)
-- [Android startup and nil-save wiring](../../cmd/android/main.go)
+- [Android app-private history wiring](../../cmd/android/main.go)

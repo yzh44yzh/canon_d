@@ -64,7 +64,11 @@ Run a development window:
 go run ./cmd/android
 ```
 
-The current Android slice keeps practice in memory and does not save card statistics.
+Card statistics are saved in the app's private on-device storage and reused on the
+next launch. This history is independent of the terminal history; no account,
+network service, or external storage is involved. Clearing app data or uninstalling
+removes it.
+
 `FyneApp.toml`, `AndroidManifest.xml`, and the generated placeholder `Icon.png` are
 source inputs in `cmd/android`; normal development builds do not generate an APK.
 

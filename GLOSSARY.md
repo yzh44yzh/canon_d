@@ -24,6 +24,10 @@ rounds until the learner quits.
 The source deck's filename together with the card's full hierarchical header.
 Changing either identifies a different card for learning history.
 
+**App-private history**:
+A mobile `Card statistics` record kept in the Fyne application's private on-device
+storage. It is independent of terminal history and is removed with app data.
+
 **Answer totals**:
 The cumulative numbers of correct and incorrect answers for a card identity,
 across sessions and retry rounds. Each acknowledged reading also counts as one

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"com.github.yzh44yzh/canon_d/internal/history"
 	"com.github.yzh44yzh/canon_d/internal/model"
 	"com.github.yzh44yzh/canon_d/internal/practice"
 	"com.github.yzh44yzh/canon_d/internal/session"
@@ -16,19 +17,65 @@ import (
 )
 
 type ui struct {
-	window      fyne.Window
-	decks       []model.Deck
-	selected    []bool
-	practice    *practice.Coordinator
-	answerEntry *widget.Entry
-	draft       string
-	notice      *widget.Label
+	window            fyne.Window
+	decks             []model.Deck
+	selected          []bool
+	practice          *practice.Coordinator
+	answerEntry       *widget.Entry
+	draft             string
+	notice            *widget.Label
+	startupStatistics map[model.CardIdentity]model.CardStatistics
+	store             *history.Store
+	finished          bool
+	finishErr         error
+	start             sessionStarter
+}
+
+type sessionStarter func(
+	[]model.Deck, int, map[model.CardIdentity]model.CardStatistics,
+) (*session.Session, error)
+
+type windowOptions struct {
+	save              practice.SaveFunc
+	startupStatistics map[model.CardIdentity]model.CardStatistics
+	store             *history.Store
+	start             sessionStarter
 }
 
 // NewWindow builds a Canon D window over one immutable deck snapshot.
 func NewWindow(
 	application fyne.App, snapshot []model.Deck, save practice.SaveFunc,
 ) (fyne.Window, error) {
+	u, err := newWindow(application, snapshot, windowOptions{save: save})
+	if err != nil {
+		return nil, err
+	}
+
+	return u.window, nil
+}
+
+// NewWindowWithHistory builds a window that checkpoints through one app-owned store.
+func NewWindowWithHistory(
+	application fyne.App, snapshot []model.Deck, store *history.Store,
+) (fyne.Window, error) {
+	if store == nil {
+		return nil, errors.New("mobile statistics store is not open")
+	}
+
+	save := func(s *session.Session) error { return store.Save(s.Statistics()) }
+	u, err := newWindow(application, snapshot, windowOptions{
+		save: save, startupStatistics: store.InitialStatistics(), store: store,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return u.window, nil
+}
+
+func newWindow(
+	application fyne.App, snapshot []model.Deck, options windowOptions,
+) (*ui, error) {
 	if len(snapshot) == 0 {
 		return nil, errors.New("embedded decks contain no usable cards")
 	}
@@ -39,15 +86,25 @@ func NewWindow(
 		}
 	}
 
+	start := options.start
+	if start == nil {
+		start = session.NewMultiSession
+	}
+
 	u := &ui{
 		decks: snapshot, selected: make([]bool, len(snapshot)),
-		practice: practice.New(save), notice: widget.NewLabel(""),
+		practice: practice.New(options.save), notice: widget.NewLabel(""),
+		startupStatistics: options.startupStatistics, store: options.store, start: start,
 	}
 	u.window = application.NewWindow("Canon D")
 	u.notice.Wrapping = fyne.TextWrapWord
+	if options.store != nil {
+		u.window.SetOnClosed(func() { _ = u.finish() })
+	}
+
 	u.showSelection()
 
-	return u.window, nil
+	return u, nil
 }
 
 func (u *ui) showSelection() {
@@ -116,7 +173,7 @@ func (u *ui) startPractice(rawLimit string) {
 		return
 	}
 
-	s, err := session.NewMultiSession(u.selectedDecks(), limit, nil)
+	s, err := u.start(u.selectedDecks(), limit, u.startupStatistics)
 	if err != nil {
 		u.notice.SetText(err.Error())
 
@@ -152,7 +209,7 @@ func (u *ui) showPractice() {
 	body.Wrapping = fyne.TextWrapWord
 
 	header := container.NewVBox(progress, heading)
-	footer := u.answerPanel(s, displayText(expected))
+	footer := container.NewVBox(u.answerPanel(s, displayText(expected)), u.notice)
 	u.window.SetContent(container.NewBorder(
 		header, footer, nil, nil, container.NewVScroll(body),
 	))
@@ -165,9 +222,14 @@ func (u *ui) showPractice() {
 func (u *ui) answerPanel(s *session.Session, expected string) fyne.CanvasObject {
 	if s.AnswerCount() == 0 {
 		u.answerEntry = nil
+		continueButton := widget.NewButton("Continue", u.advance)
+		if u.practice.Err() != nil {
+			continueButton.Disable()
+		}
 
 		return container.NewVBox(
-			widget.NewLabel("Reading card"), widget.NewButton("Continue", u.advance),
+			widget.NewLabel("Reading card"), continueButton,
+			widget.NewButton("Quit", u.quit),
 		)
 	}
 
@@ -185,6 +247,11 @@ func (u *ui) answerPanel(s *session.Session, expected string) fyne.CanvasObject 
 	status := widget.NewLabel("")
 	status.Wrapping = fyne.TextWrapWord
 
+	if u.practice.Err() != nil {
+		entry.Disable()
+		action.Disable()
+	}
+
 	if s.AwaitingContinue() {
 		entry.Disable()
 		action.SetText("Continue")
@@ -194,7 +261,9 @@ func (u *ui) answerPanel(s *session.Session, expected string) fyne.CanvasObject 
 		}
 	}
 
-	return container.NewVBox(counter, entry, action, status)
+	return container.NewVBox(
+		counter, entry, action, status, widget.NewButton("Quit", u.quit),
+	)
 }
 
 func (u *ui) advance() {
@@ -208,26 +277,77 @@ func (u *ui) advance() {
 	if transition != practice.Unchanged {
 		u.presentPractice()
 	}
+
+	u.showPracticeError()
+}
+
+func (u *ui) showPracticeError() {
+	if err := u.practice.Err(); err != nil {
+		u.notice.SetText("Save failed: " + err.Error())
+		u.showPractice()
+	}
 }
 
 func (u *ui) showSummary() {
 	u.answerEntry = nil
 	s := u.practice.Session()
 	repeat := widget.NewButton("Repeat missed", u.repeat)
-	if s.MissedCount() == 0 {
+	if s.MissedCount() == 0 || u.practice.Err() != nil {
 		repeat.Disable()
 	}
 
-	quit := widget.NewButton("Quit", func() {
-		u.practice.Quit()
-		u.window.Close()
-	})
+	quit := widget.NewButton("Quit", u.quit)
 	u.window.SetContent(container.NewVBox(
 		widget.NewLabel("Round complete"),
 		widget.NewLabel(fmt.Sprintf("Cards: %d", s.Total())),
 		widget.NewLabel(fmt.Sprintf("Missed cards: %d", s.MissedCount())),
-		repeat, quit,
+		repeat, quit, u.notice,
 	))
+}
+
+func (u *ui) quit() {
+	if u.finish() == nil {
+		u.window.Close()
+	}
+}
+
+func (u *ui) finish() error {
+	if u.finished {
+		return u.finishErr
+	}
+
+	u.finished = true
+	u.practice.Quit()
+	saveErr := u.practice.Err()
+
+	var closeErr error
+	if u.store != nil {
+		closeErr = u.store.Close()
+		u.store = nil
+	}
+
+	u.finishErr = errors.Join(saveErr, closeErr)
+	if u.finishErr == nil {
+		return nil
+	}
+
+	var messages []string
+	if saveErr != nil {
+		messages = append(messages, "Save failed: "+saveErr.Error())
+	}
+
+	if closeErr != nil {
+		messages = append(messages, "Could not close statistics: "+closeErr.Error())
+	}
+
+	u.notice.SetText(strings.Join(messages, "\n"))
+	if u.practice.Session() == nil {
+		u.showSelection()
+	} else {
+		u.showPractice()
+	}
+
+	return u.finishErr
 }
 
 func (u *ui) repeat() {

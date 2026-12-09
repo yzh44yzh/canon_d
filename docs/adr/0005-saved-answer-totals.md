@@ -39,6 +39,26 @@ folder, allowing single-deck and multi-deck practice to share history.
 - Refuse a second concurrent run using the same history file. Runs using different
   deck folders can proceed independently.
 
+## Mobile history
+
+The Android app resolves Fyne's app-private root at startup, requires a `file:` URI,
+creates a separate `statistics` directory, and opens the same `history.Store` there.
+Mobile history is independent of the terminal history: there is no migration, import,
+export, account, network service, external-storage access, or second active writer.
+The five-column CSV, validation, cumulative merge, locking, atomic replacement, and
+file sync remain unchanged. The app passes `InitialStatistics()` to new practice
+rounds, saves cumulative current-run results synchronously at completed rounds and
+on Quit, and closes its one store after the final checkpoint. Finalization is guarded
+so a second close callback cannot checkpoint or close again. A checkpoint error is
+shown as `Save failed`; a close error is shown separately as `Could not close
+statistics`. Either error keeps the failure visible, blocks a successful exit, and is
+never silently retried or cleared. An invalid startup file or a rejected save stops
+the operation without rewriting previous data.
+
+Restart restores totals, not card or answer positions. Uninstall, clearing app data,
+process death after the last checkpoint, and power loss carry no stronger guarantee
+than the existing store provides. Parent-directory synchronization is not claimed.
+
 ## CSV format
 
 Use one header row and these five columns:
@@ -92,6 +112,10 @@ The design was confirmed before implementation.
 - [Coordinator tests](../../internal/practice/practice_test.go) exercise lifecycle decisions
   without terminal messages. [TUI statistics tests](../../internal/tui/statistics_test.go)
   retain visibility and key-mapping checks plus a real-history partial-card save.
+- [Mobile app-private history adapter](../../internal/mobile/history.go) resolves the
+  Fyne root and opens one store. [The mobile window](../../internal/mobile/window.go)
+  passes the startup snapshot to practice and closes the store once on Quit.
+  [Android startup](../../cmd/android/main.go) owns that store and reports failures.
 
 For example, after a card with two answers is shown and receives one correct and
 one incorrect answer, its row can be:

@@ -29,6 +29,9 @@ correct answers, while retaining random selection.
 - Apply this policy to both `--deck` and `--decks`. Use the saved statistics loaded
   for the run. Duplicate identities inherit the same weight while remaining
   separate selectable occurrences, as in the existing practice model.
+- The Android app passes its app-private `InitialStatistics()` snapshot to
+  `NewMultiSession`. Current-run checkpoints and retry results never change the
+  weights chosen for that round.
 
 ## Implementation
 

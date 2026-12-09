@@ -1,10 +1,12 @@
 package main
 
 import (
+	"errors"
 	"log"
 
 	embeddeddecks "com.github.yzh44yzh/canon_d/decks"
 	"com.github.yzh44yzh/canon_d/internal/mobile"
+	"com.github.yzh44yzh/canon_d/internal/model"
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/container"
@@ -18,7 +20,7 @@ func main() {
 	snapshot, err := embeddeddecks.LoadEmbedded()
 	if err == nil {
 		var window fyne.Window
-		window, err = mobile.NewWindow(application, snapshot, nil)
+		window, err = start(application, snapshot)
 		if err == nil {
 			window.Resize(fyne.NewSize(430, 850))
 			window.ShowAndRun()
@@ -28,6 +30,20 @@ func main() {
 	}
 
 	showStartupError(application, err)
+}
+
+func start(application fyne.App, snapshot []model.Deck) (fyne.Window, error) {
+	store, err := mobile.OpenHistory(application)
+	if err != nil {
+		return nil, err
+	}
+
+	window, err := mobile.NewWindowWithHistory(application, snapshot, store)
+	if err != nil {
+		return nil, errors.Join(err, store.Close())
+	}
+
+	return window, nil
 }
 
 func showStartupError(application fyne.App, err error) {
