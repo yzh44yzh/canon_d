@@ -45,7 +45,15 @@ func packageArgs(target string) []string {
 	}
 }
 
-func validateEnvironment(env environment) error {
+func packageOutput(target string) string {
+	if target == "android" {
+		return apkName
+	}
+
+	return "Canon_D_" + strings.ReplaceAll(target, "/", "_") + ".apk"
+}
+
+func (env environment) validate() error {
 	if env.androidHome == "" {
 		return errors.New("ANDROID_HOME is not set")
 	}
@@ -108,7 +116,7 @@ func removeGeneratedFile(path string) error {
 	return nil
 }
 
-func restoreMetadata(path string, original []byte) error {
+func restoreFile(path string, original []byte) error {
 	if err := os.WriteFile(path, original, 0o600); err != nil {
 		return fmt.Errorf("restore %s: %w", path, err)
 	}
@@ -138,7 +146,7 @@ func run() error {
 	}
 	env.fyneVersion = fyneCLIVersion(string(fyneOutput))
 
-	if err := validateEnvironment(env); err != nil {
+	if err := env.validate(); err != nil {
 		return err
 	}
 	if _, err := exec.LookPath("adb"); err != nil {
@@ -159,11 +167,11 @@ func run() error {
 	initExisted := initErr == nil
 
 	defer func() {
-		if err := restoreMetadata(metadataPath, original); err != nil {
+		if err := restoreFile(metadataPath, original); err != nil {
 			log.Print(err)
 		}
 		if initExisted {
-			if err := restoreMetadata(initPath, originalInit); err != nil {
+			if err := restoreFile(initPath, originalInit); err != nil {
 				log.Print(err)
 			}
 		} else if err := removeGeneratedFile(initPath); err != nil {
@@ -174,8 +182,28 @@ func run() error {
 	if err := os.Chdir("cmd/android"); err != nil {
 		return err
 	}
-	if err := removeGeneratedFile(apkName); err != nil {
+
+	outputName := packageOutput(*target)
+	if err := removeGeneratedFile(outputName); err != nil {
 		return err
+	}
+
+	var universal []byte
+	if outputName != apkName {
+		universal, err = os.ReadFile(apkName)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("read existing package: %w", err)
+		}
+		defer func() {
+			if err := removeGeneratedFile(apkName); err != nil {
+				log.Print(err)
+			}
+			if len(universal) > 0 {
+				if err := os.WriteFile(apkName, universal, 0o600); err != nil {
+					log.Print(err)
+				}
+			}
+		}()
 	}
 
 	command := exec.Command("fyne", packageArgs(*target)...)
@@ -185,7 +213,13 @@ func run() error {
 		return err
 	}
 
-	fmt.Println("built", filepath.Join("cmd", "android", apkName))
+	if outputName != apkName {
+		if err := os.Rename(apkName, outputName); err != nil {
+			return err
+		}
+	}
+
+	fmt.Println("built", filepath.Join("cmd", "android", outputName))
 
 	return nil
 }

@@ -7,5 +7,6 @@ canon_d
 .canon_d.csv
 .canon_d.csv.lock
 
-# Generated Android debug package (build output, never source)
+# Generated Android debug packages (build output, never source)
 Canon_D.apk
+Canon_D_android_arm64.apk

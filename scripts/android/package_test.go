@@ -46,6 +46,24 @@ func TestPackageCommandUsesPlainDebugPackaging(t *testing.T) {
 	}
 }
 
+func TestPackageOutputNamesKeepArtifactsSeparate(t *testing.T) {
+	tests := []struct {
+		target string
+		want   string
+	}{
+		{target: "android", want: "Canon_D.apk"},
+		{target: "android/arm64", want: "Canon_D_android_arm64.apk"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.target, func(t *testing.T) {
+			if got := packageOutput(test.target); got != test.want {
+				t.Errorf("output for %q = %q, want %q", test.target, got, test.want)
+			}
+		})
+	}
+}
+
 func TestValidateEnvironmentPinsToolchain(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -99,17 +117,17 @@ func TestValidateEnvironmentPinsToolchain(t *testing.T) {
 			env := validEnvironment(t)
 			test.change(&env)
 
-			err := validateEnvironment(env)
+			err := env.validate()
 			if test.name == "valid pins" {
 				if err != nil {
-					t.Fatalf("validateEnvironment = %v, want nil", err)
+					t.Fatalf("env.validate = %v, want nil", err)
 				}
 
 				return
 			}
 
 			if err == nil {
-				t.Fatal("validateEnvironment = nil, want an error")
+				t.Fatal("env.validate = nil, want an error")
 			}
 		})
 	}
@@ -164,7 +182,7 @@ func TestRestoreMetadataAfterPackaging(t *testing.T) {
 	writeFile(t, path, string(original))
 	writeFile(t, path, strings.ReplaceAll(string(original), "Build = 1", "Build = 2"))
 
-	if err := restoreMetadata(path, original); err != nil {
+	if err := restoreFile(path, original); err != nil {
 		t.Fatal(err)
 	}
 
@@ -183,13 +201,20 @@ func TestGeneratedAPKIsIgnored(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, line := range strings.Split(string(content), "\n") {
-		if strings.TrimSpace(line) == apkName {
-			return
+	want := []string{packageOutput("android"), packageOutput("android/arm64")}
+	for _, name := range want {
+		found := false
+		for _, line := range strings.Split(string(content), "\n") {
+			if strings.TrimSpace(line) == name {
+				found = true
+
+				break
+			}
+		}
+		if !found {
+			t.Errorf(".gitignore does not ignore %s", name)
 		}
 	}
-
-	t.Errorf(".gitignore does not ignore %s", apkName)
 }
 
 func validEnvironment(t *testing.T) environment {

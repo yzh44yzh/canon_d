@@ -6,6 +6,7 @@ import (
 	"image"
 	_ "image/png"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -25,11 +26,8 @@ type appMetadata struct {
 	}
 }
 
-func TestAndroidMetadataAndAssets(t *testing.T) {
-	const wantID = "com.github.yzh44yzh.canond"
-	if appID != wantID {
-		t.Errorf("application ID = %q, want %q", appID, wantID)
-	}
+func readMetadata(t *testing.T) appMetadata {
+	t.Helper()
 
 	content, err := os.ReadFile("FyneApp.toml")
 	if err != nil {
@@ -41,14 +39,53 @@ func TestAndroidMetadataAndAssets(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	return metadata
+}
+
+func readManifest(t *testing.T) string {
+	t.Helper()
+
+	content, err := os.ReadFile("AndroidManifest.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return string(content)
+}
+
+func assertManifestContains(t *testing.T, manifest string, want []string) {
+	t.Helper()
+
+	for _, value := range want {
+		if !strings.Contains(manifest, value) {
+			t.Errorf("AndroidManifest.xml does not contain %q", value)
+		}
+	}
+}
+
+func assertManifestOmits(t *testing.T, manifest string, unwanted []string) {
+	t.Helper()
+
+	for _, value := range unwanted {
+		if strings.Contains(manifest, value) {
+			t.Errorf("AndroidManifest.xml declares %s", value)
+		}
+	}
+}
+
+func TestAndroidMetadataAndAssets(t *testing.T) {
+	const wantID = "com.github.yzh44yzh.canond"
+	if appID != wantID {
+		t.Errorf("application ID = %q, want %q", appID, wantID)
+	}
+
+	metadata := readMetadata(t)
 	if metadata.Details.Name != "Canon D" || metadata.Details.ID != wantID {
 		t.Errorf("app metadata = %+v", metadata.Details)
 	}
-
 	if metadata.Details.Version != "1.0.0" || metadata.Details.Build != 1 {
 		t.Errorf("version metadata = %+v", metadata.Details)
 	}
-
 	if metadata.Details.Icon != "Icon.png" || !metadata.Migrations.FyneDo {
 		t.Errorf("icon or fyneDo metadata is incorrect: %+v", metadata)
 	}
@@ -62,29 +99,29 @@ func TestAndroidMetadataAndAssets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-
 	if format != "png" || configuration.Width != 512 || configuration.Height != 512 {
 		t.Errorf("icon = %s %dx%d, want PNG 512x512",
 			format, configuration.Width, configuration.Height)
 	}
 }
 
-func TestAndroidManifestRequestsNoSharedStorageOrNetwork(t *testing.T) {
-	content, err := os.ReadFile("AndroidManifest.xml")
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestAndroidManifestMatchesAppMetadata(t *testing.T) {
+	metadata := readMetadata(t)
 
-	manifest := string(content)
-	for _, unwanted := range []string{
+	assertManifestContains(t, readManifest(t), []string{
+		`package="` + metadata.Details.ID + `"`,
+		`android:versionCode="` + strconv.Itoa(metadata.Details.Build) + `"`,
+		`android:versionName="` + metadata.Details.Version + `"`,
+		`android:label="` + metadata.Details.Name + `"`,
+	})
+}
+
+func TestAndroidManifestRequestsNoSharedStorageOrNetwork(t *testing.T) {
+	assertManifestOmits(t, readManifest(t), []string{
 		"android.permission.INTERNET",
 		"android.permission.READ_EXTERNAL_STORAGE",
 		"android.permission.WRITE_EXTERNAL_STORAGE",
-	} {
-		if strings.Contains(manifest, unwanted) {
-			t.Errorf("AndroidManifest.xml declares %s", unwanted)
-		}
-	}
+	})
 }
 
 func TestAndroidManifestIsConcreteXML(t *testing.T) {
@@ -105,48 +142,21 @@ func TestAndroidManifestIsConcreteXML(t *testing.T) {
 		t.Error("AndroidManifest.xml still contains template placeholders")
 	}
 
-	for _, want := range []string{
-		`package="com.github.yzh44yzh.canond"`,
-		`android:versionCode="1"`,
-		`android:versionName="1.0.0"`,
-		`android:label="Canon D"`,
+	assertManifestContains(t, manifest, []string{
 		`android:value="Canon_D"`,
-	} {
-		if !strings.Contains(manifest, want) {
-			t.Errorf("AndroidManifest.xml does not contain %q", want)
-		}
-	}
+	})
 }
 
 func TestAndroidManifestLeavesLauncherIconsToFyne(t *testing.T) {
-	content, err := os.ReadFile("AndroidManifest.xml")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	manifest := string(content)
-	for _, unwanted := range []string{"android:icon", "android:roundIcon"} {
-		if strings.Contains(manifest, unwanted) {
-			t.Errorf("AndroidManifest.xml declares %s; icons are generated", unwanted)
-		}
-	}
+	assertManifestOmits(t, readManifest(t), []string{"android:icon", "android:roundIcon"})
 }
 
 func TestAndroidManifestLocksPortrait(t *testing.T) {
-	content, err := os.ReadFile("AndroidManifest.xml")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	manifest := string(content)
-	for _, want := range []string{
+	manifest := readManifest(t)
+	assertManifestContains(t, manifest, []string{
 		`android:name="org.golang.app.GoNativeActivity"`,
 		`android:screenOrientation="portrait"`,
-	} {
-		if !strings.Contains(manifest, want) {
-			t.Errorf("AndroidManifest.xml does not contain %q", want)
-		}
-	}
+	})
 
 	if strings.Contains(manifest, "<uses-sdk") {
 		t.Error("Fyne generates SDK levels; a custom manifest must not declare uses-sdk")

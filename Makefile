@@ -1,4 +1,4 @@
-.PHONY: compile run check test android android-arm64
+.PHONY: compile run check test race android android-arm64
 
 compile:
 	go build -o canon_d ./cmd/tui
@@ -12,6 +12,9 @@ check:
 test: check
 	go test ./...
 	go vet ./...
+
+race:
+	go test -race ./...
 
 # Build the pinned debug APK from the repository root; go1.25.0 and fyne v1.7.4
 # must be first on PATH, with ANDROID_HOME, ANDROID_NDK_HOME and CGO_ENABLED set.

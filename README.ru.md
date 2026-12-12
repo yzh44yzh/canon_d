@@ -104,14 +104,23 @@ sdkmanager "platform-tools" "platforms;android-29" "build-tools;29.0.3"
 Сборка и проверка:
 
 ```sh
+make check            # форматирование, длина строк, ссылки в документации
+make test             # модульные тесты и go vet
+make race             # go test -race ./...
+make compile          # сборка консольной версии без изменений
+
 make android          # все четыре ABI -> cmd/android/Canon_D.apk
-make android-arm64    # smoke-пакет только для arm64
+make android-arm64    # smoke для arm64 -> cmd/android/Canon_D_android_arm64.apk
 
 apksigner verify --verbose cmd/android/Canon_D.apk
 adb devices
 adb install -r cmd/android/Canon_D.apk
 adb shell am start -n com.github.yzh44yzh.canond/org.golang.app.GoNativeActivity
+adb logcat -d -t 200  # проверка на сбои и ошибки запуска
 ```
+
+Smoke-сборка для arm64 записывает отдельный файл и не трогает пакет для четырёх ABI.
+Отладочная подпись Fyne проверяется по схеме v1 JAR; v2/v3 и production-подпись не используются.
 
 Пакет объявляет `minSdkVersion=21`, `targetSdkVersion=29`, фиксирует портретную
 ориентацию и не запрашивает разрешений на сеть или внешнее хранилище. Все девять колод

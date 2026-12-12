@@ -100,14 +100,23 @@ sdkmanager "platform-tools" "platforms;android-29" "build-tools;29.0.3"
 Build and verify:
 
 ```sh
+make check            # formatting, line widths, documentation links
+make test             # unit tests and go vet
+make race             # go test -race ./...
+make compile          # unchanged terminal build
+
 make android          # all four ABIs -> cmd/android/Canon_D.apk
-make android-arm64    # arm64-only smoke package
+make android-arm64    # arm64 smoke -> cmd/android/Canon_D_android_arm64.apk
 
 apksigner verify --verbose cmd/android/Canon_D.apk
 adb devices
 adb install -r cmd/android/Canon_D.apk
 adb shell am start -n com.github.yzh44yzh.canond/org.golang.app.GoNativeActivity
+adb logcat -d -t 200  # check for crashes or startup errors
 ```
+
+The arm64 smoke writes a separate file and leaves the four-ABI package untouched. Fyne's
+debug signature verifies with the v1 JAR scheme; no v2/v3 or production signing is used.
 
 The package declares `minSdkVersion=21`, `targetSdkVersion=29`, locks portrait, and requests
 no network or external-storage permission. All nine decks are embedded and card statistics
