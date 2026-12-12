@@ -103,6 +103,7 @@ func newWindow(
 	u.window = application.NewWindow("Canon D")
 	u.notice.Wrapping = fyne.TextWrapWord
 	u.exit = exitFunc(application.Driver(), u.window)
+	applyTheme(application)
 
 	lifecycle := application.Lifecycle()
 	lifecycle.SetOnExitedForeground(u.checkpoint)
@@ -119,12 +120,11 @@ func newWindow(
 }
 
 func (u *ui) showSelection() {
-	title := widget.NewLabel("Select Decks")
-	title.TextStyle.Bold = true
+	title := headingLabel("Select Decks")
 	list := container.NewVBox()
 
 	selectedCount := widget.NewLabel("Selected decks: 0")
-	start := widget.NewButton("Start Practice", nil)
+	start := primaryButton("Start Practice", nil)
 	start.Disable()
 
 	updateSelection := func() {
@@ -216,7 +216,7 @@ func (u *ui) showPractice() {
 		"%s · Card %d/%d", displayText(s.DeckName()), s.CardIndex()+1, s.Total(),
 	))
 	progress.Wrapping = fyne.TextWrapWord
-	heading := widget.NewLabel(displayText(s.Card().Header.Show()))
+	heading := headingLabel(displayText(s.Card().Header.Show()))
 	heading.Wrapping = fyne.TextWrapWord
 	content, expected := renderCard(s)
 	body := widget.NewLabel(content)
@@ -236,14 +236,14 @@ func (u *ui) showPractice() {
 func (u *ui) answerPanel(s *session.Session, expected string) fyne.CanvasObject {
 	if s.AnswerCount() == 0 {
 		u.answerEntry = nil
-		continueButton := widget.NewButton("Continue", u.advance)
+		continueButton := primaryButton("Continue", u.advance)
 		if u.practice.Err() != nil {
 			continueButton.Disable()
 		}
 
 		return container.NewVBox(
 			widget.NewLabel("Reading card"), continueButton,
-			widget.NewButton("Quit", u.quit),
+			dangerButton("Quit", u.quit),
 		)
 	}
 
@@ -257,7 +257,7 @@ func (u *ui) answerPanel(s *session.Session, expected string) fyne.CanvasObject 
 	entry.OnChanged = func(value string) { u.draft = value }
 	entry.OnSubmitted = func(string) { u.advance() }
 
-	action := widget.NewButton("Submit", u.advance)
+	action := primaryButton("Submit", u.advance)
 	status := widget.NewLabel("")
 	status.Wrapping = fyne.TextWrapWord
 
@@ -270,13 +270,15 @@ func (u *ui) answerPanel(s *session.Session, expected string) fyne.CanvasObject 
 		entry.Disable()
 		action.SetText("Continue")
 		status.SetText("Correct")
+		status.Importance = widget.SuccessImportance
 		if !s.Correct() {
 			status.SetText("Incorrect — expected answer: " + expected)
+			status.Importance = widget.DangerImportance
 		}
 	}
 
 	return container.NewVBox(
-		counter, entry, action, status, widget.NewButton("Quit", u.quit),
+		counter, entry, action, status, dangerButton("Quit", u.quit),
 	)
 }
 
@@ -337,14 +339,14 @@ func (u *ui) showForegroundError() {
 func (u *ui) showSummary() {
 	u.answerEntry = nil
 	s := u.practice.Session()
-	repeat := widget.NewButton("Repeat missed", u.repeat)
+	repeat := primaryButton("Repeat missed", u.repeat)
 	if s.MissedCount() == 0 || u.practice.Err() != nil {
 		repeat.Disable()
 	}
 
-	quit := widget.NewButton("Quit", u.quit)
+	quit := dangerButton("Quit", u.quit)
 	u.window.SetContent(container.NewVBox(
-		widget.NewLabel("Round complete"),
+		headingLabel("Round complete"),
 		widget.NewLabel(fmt.Sprintf("Cards: %d", s.Total())),
 		widget.NewLabel(fmt.Sprintf("Missed cards: %d", s.MissedCount())),
 		repeat, quit, u.notice,
