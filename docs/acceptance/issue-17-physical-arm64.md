@@ -74,6 +74,18 @@ claimed from source analysis or the prototype.
   outside #11's stated criteria (no 16 KB requirement was in scope) and is recorded here
   rather than treated as an #11 failure.
 
+## Follow-up: Quit freeze
+
+After this run, a follow-up bug surfaced: on the summary screen, tapping **Quit** froze the
+whole UI, and **Repeat missed** then appeared dead. Cause: `quit` called `window.Close()` on
+the only window, and the Fyne mobile driver drops every event once its last window closes
+(`currentWindow() == nil`), leaving the last frame painted but unresponsive. `App.Quit()` is a
+no-op on mobile; the platform-correct exit is the OS back action. Fixed by exiting through
+`mobile.Driver.GoBack` when the driver supports it and `window.Close` otherwise, with
+regression tests in `internal/mobile/window_internal_test.go`. Re-verified on the device:
+Quit now returns to the launcher and Repeat missed starts a fresh retry round. The universal
+`Canon_D.apk` and the arm64 smoke package both carry the fix.
+
 ## Not verified / out of scope
 
 - No claim about 16 KB-page hardware (untested).

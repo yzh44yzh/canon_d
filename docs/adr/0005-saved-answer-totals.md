@@ -53,7 +53,9 @@ so a second close callback cannot checkpoint or close again. A checkpoint error 
 shown as `Save failed`; a close error is shown separately as `Could not close
 statistics`. Either error keeps the failure visible, blocks a successful exit, and is
 never silently retried or cleared. An invalid startup file or a rejected save stops
-the operation without rewriting previous data.
+the operation without rewriting previous data. After a successful final checkpoint the
+window leaves through the Fyne mobile driver's `GoBack`, because closing the last window
+makes the mobile driver drop every event and freeze; desktop drivers close the window.
 
 Restart restores totals, not card or answer positions. Android backgrounding calls
 the same synchronous, idempotent checkpoint through Fyne's exited-foreground hook,
