@@ -14,6 +14,7 @@ import (
 	"com.github.yzh44yzh/canon_d/internal/session"
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	mobiledriver "fyne.io/fyne/v2/driver/mobile"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -30,6 +31,7 @@ type ui struct {
 	finished          bool
 	finishErr         error
 	start             sessionStarter
+	exit              func()
 	mu                sync.Mutex
 }
 
@@ -100,6 +102,7 @@ func newWindow(
 	}
 	u.window = application.NewWindow("Canon D")
 	u.notice.Wrapping = fyne.TextWrapWord
+	u.exit = exitFunc(application.Driver(), u.window)
 
 	lifecycle := application.Lifecycle()
 	lifecycle.SetOnExitedForeground(u.checkpoint)
@@ -354,8 +357,20 @@ func (u *ui) quit() {
 	u.mu.Unlock()
 
 	if err == nil {
-		u.window.Close()
+		u.exit()
 	}
+}
+
+// exitFunc returns the platform-appropriate way to leave the app after a
+// successful Quit. The Fyne mobile driver drops every event once its last
+// window closes, freezing the UI, so mobile leaves through the OS back action.
+// Other drivers close the window.
+func exitFunc(driver fyne.Driver, window fyne.Window) func() {
+	if mobile, ok := driver.(mobiledriver.Driver); ok {
+		return mobile.GoBack
+	}
+
+	return window.Close
 }
 
 func (u *ui) finish() error {
