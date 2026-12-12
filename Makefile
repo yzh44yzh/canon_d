@@ -24,3 +24,6 @@ android:
 # Smaller arm64-only smoke package; same pins and app identity.
 android-arm64:
 	go run ./scripts/android -target android/arm64
+
+android-local:
+	go build -o canon_d_android_local ./cmd/android

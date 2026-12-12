@@ -2,6 +2,7 @@
 *.swp
 
 canon_d
+canon_d_android_local
 
 # Local learning statistics and their persistent lock file
 .canon_d.csv
