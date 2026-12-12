@@ -6,3 +6,6 @@ canon_d
 # Local learning statistics and their persistent lock file
 .canon_d.csv
 .canon_d.csv.lock
+
+# Generated Android debug package (build output, never source)
+Canon_D.apk

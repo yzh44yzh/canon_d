@@ -74,6 +74,46 @@ data or uninstalling removes it.
 `FyneApp.toml`, `AndroidManifest.xml`, and the generated placeholder `Icon.png` are
 source inputs in `cmd/android`; normal development builds do not generate an APK.
 
+### Pinned debug APK
+
+The APK is a developer-built debug package — no release signing, Play Store, or production
+claim. `scripts/android` refuses to build unless the pinned toolchain is in place, removes
+any stale `Canon_D.apk`, and runs plain `fyne package` from `cmd/android`.
+
+Install the pinned tools once (use a dedicated `GOBIN` if an older `fyne` is on `PATH`):
+
+```sh
+go install golang.org/dl/go1.25.0@latest
+go1.25.0 download
+go install fyne.io/tools/cmd/fyne@v1.7.4
+```
+
+Set the Android environment for the build:
+
+```sh
+export ANDROID_HOME=/path/to/Android/Sdk
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk-bundle"  # NDK 22.1.7171670
+export CGO_ENABLED=1
+sdkmanager "platform-tools" "platforms;android-29" "build-tools;29.0.3"
+```
+
+Build and verify:
+
+```sh
+make android          # all four ABIs -> cmd/android/Canon_D.apk
+make android-arm64    # arm64-only smoke package
+
+apksigner verify --verbose cmd/android/Canon_D.apk
+adb devices
+adb install -r cmd/android/Canon_D.apk
+adb shell am start -n com.github.yzh44yzh.canond/org.golang.app.GoNativeActivity
+```
+
+The package declares `minSdkVersion=21`, `targetSdkVersion=29`, locks portrait, and requests
+no network or external-storage permission. All nine decks are embedded and card statistics
+stay app-private. The generated `Canon_D.apk` is ignored by Git. A successful package or
+install does not by itself prove physical-device acceptance.
+
 
 ## Documentation
 

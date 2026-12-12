@@ -76,6 +76,49 @@ go run ./cmd/android
 `FyneApp.toml`, `AndroidManifest.xml` и созданный шаблон `Icon.png` находятся в
 `cmd/android`; обычная сборка для разработки не создаёт APK.
 
+### Отладочный APK с зафиксированными версиями
+
+APK собирается разработчиком как отладочный пакет: без release-подписи, публикации в
+магазине и обещаний production-готовности. `scripts/android` откажется собирать, если
+зафиксированное окружение не готово, удалит устаревший `Canon_D.apk` и выполнит обычный
+`fyne package` из `cmd/android`.
+
+Однократная установка инструментов (при старом `fyne` в `PATH` используйте отдельный
+`GOBIN`):
+
+```sh
+go install golang.org/dl/go1.25.0@latest
+go1.25.0 download
+go install fyne.io/tools/cmd/fyne@v1.7.4
+```
+
+Настройка Android-окружения для сборки:
+
+```sh
+export ANDROID_HOME=/path/to/Android/Sdk
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk-bundle"  # NDK 22.1.7171670
+export CGO_ENABLED=1
+sdkmanager "platform-tools" "platforms;android-29" "build-tools;29.0.3"
+```
+
+Сборка и проверка:
+
+```sh
+make android          # все четыре ABI -> cmd/android/Canon_D.apk
+make android-arm64    # smoke-пакет только для arm64
+
+apksigner verify --verbose cmd/android/Canon_D.apk
+adb devices
+adb install -r cmd/android/Canon_D.apk
+adb shell am start -n com.github.yzh44yzh.canond/org.golang.app.GoNativeActivity
+```
+
+Пакет объявляет `minSdkVersion=21`, `targetSdkVersion=29`, фиксирует портретную
+ориентацию и не запрашивает разрешений на сеть или внешнее хранилище. Все девять колод
+встроены, а статистика карточек хранится в приватном хранилище приложения. Сгенерированный
+`Canon_D.apk` игнорируется Git. Успешная сборка или установка сама по себе не доказывает
+приёмку на физическом устройстве.
+
 
 ## Документация
 

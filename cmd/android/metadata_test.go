@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/xml"
 	"image"
 	_ "image/png"
 	"os"
@@ -65,6 +66,69 @@ func TestAndroidMetadataAndAssets(t *testing.T) {
 	if format != "png" || configuration.Width != 512 || configuration.Height != 512 {
 		t.Errorf("icon = %s %dx%d, want PNG 512x512",
 			format, configuration.Width, configuration.Height)
+	}
+}
+
+func TestAndroidManifestRequestsNoSharedStorageOrNetwork(t *testing.T) {
+	content, err := os.ReadFile("AndroidManifest.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	manifest := string(content)
+	for _, unwanted := range []string{
+		"android.permission.INTERNET",
+		"android.permission.READ_EXTERNAL_STORAGE",
+		"android.permission.WRITE_EXTERNAL_STORAGE",
+	} {
+		if strings.Contains(manifest, unwanted) {
+			t.Errorf("AndroidManifest.xml declares %s", unwanted)
+		}
+	}
+}
+
+func TestAndroidManifestIsConcreteXML(t *testing.T) {
+	content, err := os.ReadFile("AndroidManifest.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var parsed struct {
+		XMLName xml.Name
+	}
+	if err := xml.Unmarshal(content, &parsed); err != nil {
+		t.Fatalf("AndroidManifest.xml is not valid XML: %v", err)
+	}
+
+	manifest := string(content)
+	if strings.Contains(manifest, "{{") || strings.Contains(manifest, "}}") {
+		t.Error("AndroidManifest.xml still contains template placeholders")
+	}
+
+	for _, want := range []string{
+		`package="com.github.yzh44yzh.canond"`,
+		`android:versionCode="1"`,
+		`android:versionName="1.0.0"`,
+		`android:label="Canon D"`,
+		`android:value="Canon_D"`,
+	} {
+		if !strings.Contains(manifest, want) {
+			t.Errorf("AndroidManifest.xml does not contain %q", want)
+		}
+	}
+}
+
+func TestAndroidManifestLeavesLauncherIconsToFyne(t *testing.T) {
+	content, err := os.ReadFile("AndroidManifest.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	manifest := string(content)
+	for _, unwanted := range []string{"android:icon", "android:roundIcon"} {
+		if strings.Contains(manifest, unwanted) {
+			t.Errorf("AndroidManifest.xml declares %s; icons are generated", unwanted)
+		}
 	}
 }
 
