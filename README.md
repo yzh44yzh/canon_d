@@ -78,7 +78,9 @@ source inputs in `cmd/android`; normal development builds do not generate an APK
 
 The APK is a developer-built debug package — no release signing, Play Store, or production
 claim. `scripts/android` refuses to build unless the pinned toolchain is in place, removes
-any stale `Canon_D.apk`, and runs plain `fyne package` from `cmd/android`.
+any stale `Canon_D.apk`, and runs plain `fyne package` from `cmd/android`. It also passes
+`CGO_LDFLAGS=-Wl,-z,max-page-size=16384` so every ABI is 16 KB page-aligned, as Android 15+
+requires for native libraries (the Fyne CLI applies this only to `-release` builds).
 
 Install the pinned tools once (use a dedicated `GOBIN` if an older `fyne` is on `PATH`):
 

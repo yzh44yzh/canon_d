@@ -46,6 +46,23 @@ func TestPackageCommandUsesPlainDebugPackaging(t *testing.T) {
 	}
 }
 
+func TestPackagingRequests16KPageAlignment(t *testing.T) {
+	env := packageEnv()
+	found := false
+
+	for _, entry := range env {
+		if entry == "CGO_LDFLAGS="+pageSizeLDFlag {
+			found = true
+
+			break
+		}
+	}
+
+	if !found {
+		t.Fatalf("packaging env must set CGO_LDFLAGS=%s, got %v", pageSizeLDFlag, env)
+	}
+}
+
 func TestPackageOutputNamesKeepArtifactsSeparate(t *testing.T) {
 	tests := []struct {
 		target string

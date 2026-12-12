@@ -19,6 +19,11 @@ const (
 	wantBuildTools = "29.0.3"
 	wantPlatform   = "android-29"
 
+	// The Fyne CLI only adds 16 KB page alignment for -release builds, but
+	// Android 15+ flags 4 KB-aligned native libraries on 16 KB-page devices.
+	// Passing it for our debug package keeps every shipped ABI loadable there.
+	pageSizeLDFlag = "-Wl,-z,max-page-size=16384"
+
 	appID            = "com.github.yzh44yzh.canond"
 	appName          = "Canon D"
 	apkName          = "Canon_D.apk"
@@ -51,6 +56,12 @@ func packageOutput(target string) string {
 	}
 
 	return "Canon_D_" + strings.ReplaceAll(target, "/", "_") + ".apk"
+}
+
+// packageEnv extends the current environment with the 16 KB page alignment
+// flag so the Fyne CLI builds every ABI loadable on 16 KB-page devices.
+func packageEnv() []string {
+	return append(os.Environ(), "CGO_LDFLAGS="+pageSizeLDFlag)
 }
 
 func (env environment) validate() error {
@@ -209,6 +220,7 @@ func run() error {
 	command := exec.Command("fyne", packageArgs(*target)...)
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr
+	command.Env = packageEnv()
 	if err := command.Run(); err != nil {
 		return err
 	}

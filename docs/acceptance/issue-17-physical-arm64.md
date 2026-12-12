@@ -66,13 +66,13 @@ claimed from source analysis or the prototype.
 
 ## Findings
 
-- **16 KB page-size compatibility warning (informational).** On first launch Android 16 shows
-  the "Android app compatibility" dialog: the native library's `LOAD` segments are aligned to
-  `0x1000` (4 KB), and the message references `https://developer.android.com/16kb-page-size`.
-  The device uses 4 KB pages, so the app runs normally, but this would be a blocker on a
-  16 KB-page device and should be tracked for a future Fyne/toolchain or alignment fix. It is
-  outside #11's stated criteria (no 16 KB requirement was in scope) and is recorded here
-  rather than treated as an #11 failure.
+- **16 KB page-size compatibility warning (resolved).** On first launch Android 16 showed the
+  "Android app compatibility" dialog because the native library's `LOAD` segments were aligned
+  to `0x1000` (4 KB). The Fyne CLI applies `-Wl,-z,max-page-size=16384` only for `-release`
+  builds, so our debug package missed it. Fixed by having `scripts/android` pass
+  `CGO_LDFLAGS=-Wl,-z,max-page-size=16384` to `fyne package`, which the CLI inherits
+  (`runCmd` merges `os.Environ`). All four ABIs now report `0x4000` alignment and the dialog
+  no longer appears on launch. Regression test: `scripts/android` `TestPackagingRequests16KPageAlignment`.
 
 ## Follow-up: Quit freeze
 
@@ -88,7 +88,8 @@ Quit now returns to the launcher and Repeat missed starts a fresh retry round. T
 
 ## Not verified / out of scope
 
-- No claim about 16 KB-page hardware (untested).
+- No claim that the 16 KB-aligned package was tested on actual 16 KB-page hardware (alignment
+  is verified in the ELF headers only; the test device uses 4 KB pages).
 - No production signing, Play publication, or `-release` build.
 - No iOS, cloud, accounts, or cross-device sync.
 - No round-state restoration after process death (by design).
