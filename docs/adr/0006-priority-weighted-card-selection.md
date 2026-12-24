@@ -31,14 +31,15 @@ correct answers, while retaining random selection.
   separate selectable occurrences, as in the existing practice model.
 - The Android app passes its app-private `InitialStatistics()` snapshot to
   `NewMultiSession`. Current-run checkpoints and retry results never change the
-  weights chosen for that round.
+  weights chosen for that round. New Session uses the latest saved totals for
+  the next selection.
 
 ## Implementation
 
 The design was confirmed before implementation.
 
 - [The history store](../../internal/history/store.go) exposes a copy of the saved
-  statistics loaded at startup. This snapshot excludes current-run results, even
+  statistics at session start. This snapshot excludes current-session results, even
   after saves. It is passed to both the direct session constructor and the deck
   picker, which creates the session after selection.
 - [Initial selection](../../internal/session/selection.go) computes positive weights

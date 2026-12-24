@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"errors"
 	"log"
 
@@ -15,8 +16,13 @@ import (
 
 const appID = "com.github.yzh44yzh.canond"
 
+//go:embed Icon.png
+var canonDIcon []byte
+
 func main() {
 	application := app.NewWithID(appID)
+	application.SetIcon(fyne.NewStaticResource("Icon.png", canonDIcon))
+
 	snapshot, err := embeddeddecks.LoadEmbedded()
 	if err == nil {
 		var window fyne.Window

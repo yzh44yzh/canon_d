@@ -96,6 +96,14 @@ func (p *Coordinator) Repeat() Transition {
 	return RetryStarted
 }
 
+// EndSession checkpoints progress and returns to selection only on success.
+func (p *Coordinator) EndSession() {
+	p.Checkpoint()
+	if p.err == nil {
+		p.session = nil
+	}
+}
+
 // Quit checkpoints partial-card results as well as completed rounds.
 func (p *Coordinator) Quit() {
 	p.Checkpoint()

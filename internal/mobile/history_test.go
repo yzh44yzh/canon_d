@@ -87,15 +87,15 @@ func TestHistorySurvivesRestartsWithoutDoubleCounting(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	fynetest.Tap(findButton(firstWindow.Content(), "Quit"))
-	afterQuit, err := os.ReadFile(path)
-	if err != nil || !bytes.Equal(afterRound, afterQuit) {
-		t.Fatal("Quit must not rewrite an unchanged completed checkpoint")
+	firstWindow.Close()
+	afterClose, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(afterRound, afterClose) {
+		t.Fatal("Closing must not rewrite an unchanged completed checkpoint")
 	}
 
 	secondStore, err := mobile.OpenHistory(application)
 	if err != nil {
-		t.Fatal("Quit must release the history lock: ", err)
+		t.Fatal("Closing must release the history lock: ", err)
 	}
 
 	id := model.CardIdentity{Deck: "a.md", Header: "Card"}
@@ -110,7 +110,7 @@ func TestHistorySurvivesRestartsWithoutDoubleCounting(t *testing.T) {
 	entry.SetText("right")
 	fynetest.Tap(findButton(secondWindow.Content(), "Submit"))
 	fynetest.Tap(findButton(secondWindow.Content(), "Continue"))
-	fynetest.Tap(findButton(secondWindow.Content(), "Quit"))
+	secondWindow.Close()
 
 	thirdStore, err := mobile.OpenHistory(application)
 	if err != nil {
@@ -124,7 +124,7 @@ func TestHistorySurvivesRestartsWithoutDoubleCounting(t *testing.T) {
 	}
 }
 
-func TestQuitDuringFeedbackSavesPartialResults(t *testing.T) {
+func TestNewSessionDuringFeedbackSavesPartialResults(t *testing.T) {
 	root := t.TempDir()
 	application := storageApp{
 		storage: fixedStorage{root: storage.NewFileURI(root)},
@@ -148,12 +148,25 @@ func TestQuitDuringFeedbackSavesPartialResults(t *testing.T) {
 		t.Fatal("submission must not save")
 	}
 
-	quit := findButton(window.Content(), "Quit")
-	if quit == nil {
-		t.Fatal("practice needs an explicit Quit action")
+	fynetest.Tap(findButton(window.Content(), "New Session"))
+	if findLabel(window.Content(), "Select Decks") == nil {
+		t.Fatal("New Session must return to deck selection")
 	}
 
-	fynetest.Tap(quit)
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal("missing partial checkpoint", err)
+	}
+
+	startFirstDeck(window)
+	entry = findEntry(window.Content(), "Type exact answer")
+	if entry == nil || entry.Text != "" {
+		t.Fatal("new practice must start with an empty answer")
+	}
+
+	entry.SetText("wrong")
+	fynetest.Tap(findButton(window.Content(), "Submit"))
+	fynetest.Tap(findButton(window.Content(), "New Session"))
+	window.Close()
 
 	reopened, err := mobile.OpenHistory(application)
 	if err != nil {
@@ -162,7 +175,7 @@ func TestQuitDuringFeedbackSavesPartialResults(t *testing.T) {
 	defer reopened.Close()
 
 	id := model.CardIdentity{Deck: "partial.md", Header: "Two"}
-	want := model.CardStatistics{Shows: 1, CorrectAnswers: 1}
+	want := model.CardStatistics{Shows: 2, CorrectAnswers: 1, IncorrectAnswers: 1}
 	if diff := cmp.Diff(want, reopened.InitialStatistics()[id]); diff != "" {
 		t.Errorf("partial checkpoint (-want +got):\n%s", diff)
 	}
@@ -224,7 +237,7 @@ func TestInjectedSaveFailurePreservesPreviousHistory(t *testing.T) {
 		t.Fatalf("temporary files: %v, %v", matches, err)
 	}
 
-	fynetest.Tap(findButton(window.Content(), "Quit"))
+	fynetest.Tap(findButton(window.Content(), "New Session"))
 	if calls != 1 || !hasLabelContaining(window.Content(), "Save failed:") {
 		t.Fatal("a sticky failure must not retry the save or claim success")
 	}
@@ -271,19 +284,20 @@ func TestSaveFailureIsVisibleAndSticky(t *testing.T) {
 		t.Fatal("a rejected first save must not create history")
 	}
 
-	fynetest.Tap(findButton(content, "Quit"))
+	fynetest.Tap(findButton(content, "New Session"))
 	content = window.Content()
 	if !hasLabelContaining(content, "Save failed:") {
-		t.Fatal("Quit after a save failure must keep the error visible")
+		t.Fatal("New Session after a save failure must keep the error visible")
 	}
 
 	if repeat := findButton(content, "Repeat missed"); repeat == nil || !repeat.Disabled() {
-		t.Fatal("Quit must not clear the sticky failure")
+		t.Fatal("New Session must not clear the sticky failure")
 	}
 
+	window.Close()
 	reopened, err := mobile.OpenHistory(application)
 	if err != nil {
-		t.Fatal("Quit must release the store after a failed save: ", err)
+		t.Fatal("Closing must release the store after a failed save: ", err)
 	}
 	reopened.Close()
 }
@@ -341,7 +355,7 @@ func TestReadingAndRetryTotalsRestoreAfterRestart(t *testing.T) {
 				}
 			}
 
-			fynetest.Tap(findButton(window.Content(), "Quit"))
+			window.Close()
 			reopened, err := mobile.OpenHistory(application)
 			if err != nil {
 				t.Fatal(err)

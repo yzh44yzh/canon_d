@@ -86,9 +86,9 @@ func TestBackgroundSaveFailureIsVisibleOnForeground(t *testing.T) {
 		t.Fatal("resume must not advance the answer")
 	}
 
-	entry = findEntry(content, "Type exact answer")
-	if entry == nil || !entry.Disabled() {
-		t.Fatal("a failed practice must keep answer input disabled")
+	action := findButton(content, "Continue")
+	if action == nil || !action.Disabled() || findEntry(content, "Type exact answer") != nil {
+		t.Fatal("a failed practice must keep feedback visible and Continue disabled")
 	}
 
 	lifecycle.background()
@@ -216,7 +216,7 @@ func TestProcessDeathStartsFreshFromSavedTotals(t *testing.T) {
 	fynetest.Tap(findButton(window.Content(), "Submit"))
 	lifecycle.background()
 
-	// Emulate process death by dropping the old store without Quit. The OS, not
+	// Emulate process death by dropping the old store without closing the window. The OS, not
 	// this app, releases its lock on death; that release is not claimed here.
 	store.Close()
 
@@ -292,12 +292,12 @@ func TestConcurrentLifecycleCheckpointsSerializeSaves(t *testing.T) {
 		}
 	}
 
-	fynetest.Tap(findButton(window.Content(), "Quit"))
-	afterQuit := len(saved)
+	fynetest.Tap(findButton(window.Content(), "New Session"))
+	afterReset := len(saved)
 	lifecycle.background()
 	lifecycle.stopped()
-	if len(saved) != afterQuit {
-		t.Fatal("lifecycle callbacks must not checkpoint after finalization")
+	if len(saved) != afterReset {
+		t.Fatal("lifecycle callbacks must not checkpoint on deck selection")
 	}
 }
 
@@ -392,8 +392,7 @@ func TestLifecycleCallbacksCheckpointSynchronously(t *testing.T) {
 		t.Fatal("foreground must resume the same answer position")
 	}
 
-	entry = findEntry(content, "Type exact answer")
-	if entry == nil || !entry.Disabled() {
+	if findEntry(content, "Type exact answer") != nil || findLabel(content, "Correct") == nil {
 		t.Fatal("foreground must preserve the feedback state")
 	}
 }

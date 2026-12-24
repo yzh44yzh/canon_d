@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	fynetest "fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	"github.com/google/go-cmp/cmp"
 )
@@ -47,15 +48,29 @@ func findWidget[T fyne.CanvasObject](
 	return result
 }
 
-func findButton(root fyne.CanvasObject, text string) *widget.Button {
-	return findWidget(root, func(button *widget.Button) bool {
-		return button.Text == text
+type actionButton interface {
+	fyne.CanvasObject
+	fyne.Focusable
+	fyne.Tappable
+	Disabled() bool
+	AccessibilityLabel() string
+}
+
+func findButton(root fyne.CanvasObject, text string) actionButton {
+	return findWidget(root, func(button actionButton) bool {
+		return button.AccessibilityLabel() == text
 	})
 }
 
 func findLabel(root fyne.CanvasObject, text string) *widget.Label {
 	return findWidget(root, func(label *widget.Label) bool {
 		return label.Text == text
+	})
+}
+
+func findCardBody(root fyne.CanvasObject, text string) *widget.RichText {
+	return findWidget(root, func(body *widget.RichText) bool {
+		return body.String() == text
 	})
 }
 
@@ -117,36 +132,58 @@ func startFirstDeck(window fyne.Window) {
 	fynetest.Tap(findButton(window.Content(), "Start Practice"))
 }
 
-func TestSelectionRequiresPositiveLimit(t *testing.T) {
+func findLimit(root fyne.CanvasObject) *widget.Slider {
+	return findWidget(root, func(*widget.Slider) bool { return true })
+}
+
+func TestGlobalCardLimitSlider(t *testing.T) {
 	snapshot := []model.Deck{
 		parser.MakeDeck("a.md", "# A\nAnswer `secret`.\n"),
 	}
 
-	for _, invalid := range []string{"0", "-1", "not a number"} {
-		t.Run(invalid, func(t *testing.T) {
-			window := testWindow(t, snapshot)
-			content := window.Content()
-			allChecks(content)[0].SetChecked(true)
-			limit := findEntry(content, "Card limit")
-			limit.SetText(invalid)
-			fynetest.Tap(findButton(content, "Start Practice"))
+	window := testWindow(t, snapshot)
+	content := window.Content()
+	limit := findLimit(content)
+	if limit == nil || limit.Min != 5 || limit.Max != 50 ||
+		limit.Step != 5 || limit.Value != 10 {
+		t.Fatal("expected a slider from 5 to 50 in steps of 5, defaulting to 10")
+	}
 
-			if window.Content() != content {
-				t.Fatal("an invalid limit must leave deck selection visible")
-			}
+	if findLabel(content, "Global card limit: 10") == nil {
+		t.Fatal("missing initial limit")
+	}
 
-			message := "Card limit must be a positive integer"
-			if findLabel(content, message) == nil {
-				t.Fatalf("missing visible limit error %q", message)
-			}
+	limit.SetValue(50)
+	if findLabel(content, "Global card limit: 50") == nil {
+		t.Fatal("limit label did not update")
+	}
 
-			limit.SetText("99")
-			fynetest.Tap(findButton(window.Content(), "Start Practice"))
-			if findLabel(window.Content(), "a.md · Card 1/1") == nil {
-				t.Fatal("an oversized positive limit must use all selected " +
-					"occurrences")
-			}
-		})
+	startFirstDeck(window)
+	if findLabel(window.Content(), "a.md · Card 1/1") == nil {
+		t.Fatal("a limit above the selected card count must use all selected cards")
+	}
+}
+
+func TestSliderLimitsCombinedDecks(t *testing.T) {
+	const cards = "# A\nFirst\n# B\nSecond\n# C\nThird\n"
+
+	snapshot := []model.Deck{
+		parser.MakeDeck("a.md", cards),
+		parser.MakeDeck("b.md", cards),
+	}
+
+	window := testWindow(t, snapshot)
+	content := window.Content()
+	for _, check := range allChecks(content) {
+		check.SetChecked(true)
+	}
+
+	findLimit(content).SetValue(5)
+	fynetest.Tap(findButton(content, "Start Practice"))
+
+	if findLabel(window.Content(), "a.md · Card 1/5") == nil &&
+		findLabel(window.Content(), "b.md · Card 1/5") == nil {
+		t.Fatal("expected five cards across both decks")
 	}
 }
 
@@ -209,12 +246,12 @@ func TestDeckSelectionStartsPractice(t *testing.T) {
 		t.Fatal("Start Practice must enable after selecting a deck")
 	}
 
-	limit := findEntry(window.Content(), "Card limit")
+	limit := findLimit(window.Content())
 	if limit == nil {
 		t.Fatal("missing global card limit")
 	}
 
-	limit.SetText("1")
+	limit.SetValue(5)
 	fynetest.Tap(start)
 	content = window.Content()
 
@@ -226,14 +263,20 @@ func TestDeckSelectionStartsPractice(t *testing.T) {
 		t.Fatal("practice must show the hierarchical card heading")
 	}
 
-	body := findLabel(content, "Answer is [1: ???].\n\n")
-	if body == nil {
-		walkObjects(content, func(object fyne.CanvasObject) {
-			if label, ok := object.(*widget.Label); ok {
-				t.Logf("label: %q", label.Text)
-			}
-		})
-		t.Fatal("practice must preserve source text and hide the answer")
+	body := findCardBody(content, "Answer is [1: ???].\n\n")
+	if body == nil || len(body.Segments) != 3 {
+		t.Fatal("practice must preserve source text and isolate the placeholder")
+	}
+
+	for i, segment := range body.Segments {
+		want := theme.ColorNameForeground
+		if i == 1 {
+			want = "answerPlaceholder"
+		}
+
+		if got := segment.(*widget.TextSegment).Style.ColorName; got != want {
+			t.Errorf("segment %d color = %s, want %s", i, got, want)
+		}
 	}
 
 	if len(snapshot[0].Cards) != 1 || snapshot[0].Header != "a.md" {
@@ -272,20 +315,27 @@ func TestAnswerSubmissionFeedbackAndRoundCompletion(t *testing.T) {
 		t.Fatal("outer whitespace must trim and feedback must explicitly say Correct")
 	}
 
-	if findLabel(content, "Start one then [2: ???].\n\n") == nil {
+	if findCardBody(content, "Start one then [2: ???].\n\n") == nil {
 		t.Fatal("feedback must reveal only answers already submitted in source order")
 	}
 
-	entry = findEntry(content, "Type exact answer")
-	if entry == nil || !entry.Disabled() {
-		t.Fatal("typing must be disabled while feedback awaits Continue")
+	if findEntry(content, "Type exact answer") != nil {
+		t.Fatal("feedback must replace the answer input")
 	}
 
-	fynetest.Tap(findButton(content, "Continue"))
+	if window.Canvas().Focused() != findButton(content, "Continue") {
+		t.Fatal("feedback must focus Continue")
+	}
+
+	window.Canvas().Focused().TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
 	content = window.Content()
 	entry = findEntry(content, "Type exact answer")
 	if findLabel(content, "Answer 2/2") == nil || entry == nil || entry.Text != "" {
 		t.Fatal("Continue must expose exactly one fresh answer")
+	}
+
+	if findLabel(content, "Correct") != nil {
+		t.Fatal("Continue must clear feedback")
 	}
 
 	if window.Canvas().Focused() != entry {
@@ -293,8 +343,12 @@ func TestAnswerSubmissionFeedbackAndRoundCompletion(t *testing.T) {
 	}
 
 	entry.SetText("two  words")
-	fynetest.Tap(findButton(content, "Submit"))
+	entry.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
 	content = window.Content()
+
+	if findEntry(content, "Type exact answer") != nil {
+		t.Fatal("incorrect feedback must replace the answer input")
+	}
 
 	expected := "Incorrect — expected answer: two words"
 	if findLabel(content, expected) == nil {
@@ -302,7 +356,7 @@ func TestAnswerSubmissionFeedbackAndRoundCompletion(t *testing.T) {
 			"the expected answer")
 	}
 
-	if findLabel(content, "Start one then two words.\n\n") == nil {
+	if findCardBody(content, "Start one then two words.\n\n") == nil {
 		t.Fatal("incorrect feedback must reveal the expected answer in the card")
 	}
 
@@ -392,7 +446,7 @@ func TestReadingCardsAdvanceOnceAndRecordOneShowEach(t *testing.T) {
 	}
 }
 
-func TestSummaryQuitCheckpointsWithoutReset(t *testing.T) {
+func TestNewSessionFromSummary(t *testing.T) {
 	var saved []map[model.CardIdentity]model.CardStatistics
 	save := recordStatistics(&saved)
 	snapshot := []model.Deck{
@@ -406,18 +460,20 @@ func TestSummaryQuitCheckpointsWithoutReset(t *testing.T) {
 		t.Fatalf("round checkpoints = %d, want 1", len(saved))
 	}
 
-	quit := findButton(window.Content(), "Quit")
-	if quit == nil {
-		t.Fatal("completed rounds need a Quit action")
+	fynetest.Tap(findButton(window.Content(), "New Session"))
+	content := window.Content()
+	if findLabel(content, "Select Decks") == nil ||
+		!findButton(content, "Start Practice").Disabled() {
+		t.Fatal("New Session must return to an empty deck selection")
 	}
 
-	fynetest.Tap(quit)
-	if len(saved) != 2 {
-		t.Fatalf("Quit checkpoints = %d, want 2", len(saved))
+	if allChecks(content)[0].Checked || findLimit(content).Value != 10 {
+		t.Fatal("New Session must restore selection defaults")
 	}
 
-	if findLabel(window.Content(), "Round complete") == nil {
-		t.Fatal("Quit must not replace or reset the completed practice")
+	startFirstDeck(window)
+	if findLabel(window.Content(), "Reading card") == nil {
+		t.Fatal("expected a fresh reading card")
 	}
 }
 
@@ -443,7 +499,7 @@ func TestRepeatMissedStartsFreshRoundWithoutCheckpoint(t *testing.T) {
 	content := window.Content()
 	entry = findEntry(content, "Type exact answer")
 
-	if findLabel(content, "Answer [1: ???].\n\n") == nil {
+	if findCardBody(content, "Answer [1: ???].\n\n") == nil {
 		t.Fatal("retry must hide every answer again")
 	}
 

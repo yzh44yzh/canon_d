@@ -55,8 +55,15 @@ Or select several decks from a folder:
 ## Android
 
 The Fyne app in `cmd/android` embeds all nine Markdown decks from `decks/`. It provides
-scrollable deck selection, one global card limit, typed answers, reading cards,
+scrollable deck selection, a global card limit slider (5–50 in steps of 5, default 10),
+typed answers, reading cards,
 explicit feedback, round summaries, and missed-card retries in a portrait layout.
+
+Press Enter or tap Submit to replace the input with feedback. Press Enter again
+or tap Continue to clear the feedback and focus the next answer field.
+
+Choose **New Session** during practice or on the summary screen to save progress
+and return to deck selection. All decks start unchecked and the limit resets to 10.
 
 Run a development window:
 
@@ -71,7 +78,7 @@ checkpoint loses only later work. This history is independent of the terminal
 history; no account, network service, or external storage is involved. Clearing app
 data or uninstalling removes it.
 
-`FyneApp.toml`, `AndroidManifest.xml`, and the generated placeholder `Icon.png` are
+`FyneApp.toml`, `AndroidManifest.xml`, and the Canon D app icon `Icon.png` are
 source inputs in `cmd/android`; normal development builds do not generate an APK.
 
 ### Pinned debug APK

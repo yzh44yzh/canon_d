@@ -390,3 +390,22 @@ func TestFailedSavePreservesPreviousFile(t *testing.T) {
 		t.Fatal("failed save changed previously saved data")
 	}
 }
+
+func TestIdenticalResultsAcrossSessions(t *testing.T) {
+	store := openStore(t, t.TempDir())
+	id := model.CardIdentity{Deck: "a.md", Header: "Card"}
+	results := statistics{id: {Shows: 1, CorrectAnswers: 1}}
+
+	for n := uint64(1); n <= 2; n++ {
+		for range 2 {
+			if err := store.Save(results); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		want := statistics{id: {Shows: n, CorrectAnswers: n}}
+		if diff := cmp.Diff(want, store.BeginSession()); diff != "" {
+			t.Fatalf("session %d totals (-want +got):\n%s", n, diff)
+		}
+	}
+}

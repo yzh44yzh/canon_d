@@ -59,7 +59,9 @@ A round is done when its card position reaches its card count. Its summary repor
 
 A card occurrence is added once even if several answers were wrong. Identical cards appearing multiple times are tracked separately: if two occurrences were missed, both enter the retry round. No content-based deduplication occurs.
 
-The summary initially selects `Repeat missed` when mistakes exist; the user can repeat or quit. A round without missed cards offers Enter to quit. Repeating can continue until a round has no misses or the user exits.
+In Fyne, New Session saves progress and returns to deck selection from practice or the summary.
+
+The terminal summary initially selects `Repeat missed` when mistakes exist; the user can repeat or quit. A round without missed cards offers Enter to quit. Repeating can continue until a round has no misses or the user exits.
 
 ## Lifetime and boundaries
 

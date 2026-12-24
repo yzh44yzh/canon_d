@@ -1,6 +1,8 @@
 package mobile
 
 import (
+	"image/color"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -9,12 +11,25 @@ import (
 // textScale multiplies every text size so the app stays readable on a phone.
 const textScale = 1.5
 
-// scaledTheme doubles text sizes while keeping the system light/dark colors.
+const answerPlaceholder fyne.ThemeColorName = "answerPlaceholder"
+
 type scaledTheme struct {
 	fyne.Theme
 }
 
-// Size returns doubled text sizes and passes other sizes through unchanged.
+func (t scaledTheme) Color(name fyne.ThemeColorName, variant fyne.ThemeVariant) color.Color {
+	if name != answerPlaceholder {
+		return t.Theme.Color(name, variant)
+	}
+
+	if variant == theme.VariantLight {
+		return color.NRGBA{R: 0x00, G: 0x73, B: 0x38, A: 0xff}
+	}
+
+	return color.NRGBA{R: 0x53, G: 0xe6, B: 0x8c, A: 0xff}
+}
+
+// Size scales text sizes and passes other sizes through unchanged.
 func (t scaledTheme) Size(name fyne.ThemeSizeName) float32 {
 	size := t.Theme.Size(name)
 	switch name {
@@ -45,14 +60,6 @@ func headingLabel(text string) *widget.Label {
 func primaryButton(text string, tapped func()) *widget.Button {
 	button := widget.NewButton(text, tapped)
 	button.Importance = widget.HighImportance
-
-	return button
-}
-
-// dangerButton builds a colored button for destructive or leaving actions.
-func dangerButton(text string, tapped func()) *widget.Button {
-	button := widget.NewButton(text, tapped)
-	button.Importance = widget.DangerImportance
 
 	return button
 }

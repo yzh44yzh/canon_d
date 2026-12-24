@@ -4,7 +4,6 @@ package mobile
 import (
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -14,7 +13,6 @@ import (
 	"com.github.yzh44yzh/canon_d/internal/session"
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	mobiledriver "fyne.io/fyne/v2/driver/mobile"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -23,7 +21,6 @@ type ui struct {
 	decks             []model.Deck
 	selected          []bool
 	practice          *practice.Coordinator
-	answerEntry       *widget.Entry
 	draft             string
 	notice            *widget.Label
 	startupStatistics map[model.CardIdentity]model.CardStatistics
@@ -31,7 +28,6 @@ type ui struct {
 	finished          bool
 	finishErr         error
 	start             sessionStarter
-	exit              func()
 	mu                sync.Mutex
 }
 
@@ -102,7 +98,6 @@ func newWindow(
 	}
 	u.window = application.NewWindow("Canon D")
 	u.notice.Wrapping = fyne.TextWrapWord
-	u.exit = exitFunc(application.Driver(), u.window)
 	applyTheme(application)
 
 	lifecycle := application.Lifecycle()
@@ -148,14 +143,17 @@ func (u *ui) showSelection() {
 		list.Add(check)
 	}
 
-	limit := widget.NewEntry()
-	limit.SetPlaceHolder("Card limit")
-	limit.SetText("10")
-	start.OnTapped = func() { u.startPractice(limit.Text) }
+	limit := widget.NewSlider(5, 50)
+	limit.Step = 5
+	limitLabel := widget.NewLabel("")
+	limit.OnChanged = func(value float64) {
+		limitLabel.SetText(fmt.Sprintf("Global card limit: %d", int(value)))
+	}
+	limit.SetValue(10)
 
-	footer := container.NewVBox(
-		widget.NewLabel("Global card limit"), limit, selectedCount, start, u.notice,
-	)
+	start.OnTapped = func() { u.startPractice(int(limit.Value)) }
+
+	footer := container.NewVBox(limitLabel, limit, selectedCount, start, u.notice)
 	selection := container.NewBorder(nil, footer, nil, nil, container.NewVScroll(list))
 	u.window.SetContent(container.NewBorder(title, nil, nil, nil, selection))
 }
@@ -172,16 +170,9 @@ func (u *ui) selectedDecks() []model.Deck {
 	return selected
 }
 
-func (u *ui) startPractice(rawLimit string) {
+func (u *ui) startPractice(limit int) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-
-	limit, err := strconv.Atoi(strings.TrimSpace(rawLimit))
-	if err != nil || limit <= 0 {
-		u.notice.SetText("Card limit must be a positive integer")
-
-		return
-	}
 
 	if len(u.selectedDecks()) == 0 {
 		return
@@ -218,68 +209,92 @@ func (u *ui) showPractice() {
 	progress.Wrapping = fyne.TextWrapWord
 	heading := headingLabel(displayText(s.Card().Header.Show()))
 	heading.Wrapping = fyne.TextWrapWord
-	content, expected := renderCard(s)
-	body := widget.NewLabel(content)
+	body, expected := renderCard(s)
 	body.Wrapping = fyne.TextWrapWord
 
 	header := container.NewVBox(progress, heading)
-	footer := container.NewVBox(u.answerPanel(s, displayText(expected)), u.notice)
+	panel, focus := u.answerPanel(s, displayText(expected))
+	footer := container.NewVBox(panel, u.notice)
 	u.window.SetContent(container.NewBorder(
 		header, footer, nil, nil, container.NewVScroll(body),
 	))
-	if u.practice.AcceptingAnswer() && u.answerEntry != nil {
-		u.window.Canvas().Focus(u.answerEntry)
+	if u.practice.Err() == nil {
+		u.window.Canvas().Focus(focus)
 	}
-
 }
 
-func (u *ui) answerPanel(s *session.Session, expected string) fyne.CanvasObject {
-	if s.AnswerCount() == 0 {
-		u.answerEntry = nil
-		continueButton := primaryButton("Continue", u.advance)
-		if u.practice.Err() != nil {
-			continueButton.Disable()
-		}
+type continueButton struct {
+	widget.Button
+}
 
-		return container.NewVBox(
-			widget.NewLabel("Reading card"), continueButton,
-			dangerButton("Quit", u.quit),
-		)
+func (b *continueButton) TypedKey(event *fyne.KeyEvent) {
+	switch event.Name {
+	case fyne.KeyReturn, fyne.KeyEnter:
+		b.Tapped(nil)
+	default:
+		b.Button.TypedKey(event)
+	}
+}
+
+func (u *ui) answerPanel(
+	s *session.Session, expected string,
+) (fyne.CanvasObject, fyne.Focusable) {
+	panel := container.NewVBox()
+	if s.AnswerCount() > 0 {
+		panel.Add(widget.NewLabel(fmt.Sprintf(
+			"Answer %d/%d", s.AnswerIndex()+1, s.AnswerCount(),
+		)))
 	}
 
-	counter := widget.NewLabel(fmt.Sprintf(
-		"Answer %d/%d", s.AnswerIndex()+1, s.AnswerCount(),
-	))
+	newSession := primaryButton("New Session", u.newSession)
+	if s.AnswerCount() == 0 || s.AwaitingContinue() {
+		status := widget.NewLabel("")
+		status.Wrapping = fyne.TextWrapWord
+
+		switch {
+		case s.AnswerCount() == 0:
+			status.SetText("Reading card")
+		case s.Correct():
+			status.Importance = widget.SuccessImportance
+			status.SetText("Correct")
+		default:
+			status.Importance = widget.DangerImportance
+			status.SetText("Incorrect — expected answer: " + expected)
+		}
+
+		action := &continueButton{}
+		action.Text = "Continue"
+		action.Importance = widget.HighImportance
+		action.OnTapped = u.advance
+		action.ExtendBaseWidget(action)
+		if u.practice.Err() != nil {
+			action.Disable()
+		}
+
+		panel.Add(status)
+		panel.Add(action)
+		panel.Add(newSession)
+
+		return panel, action
+	}
+
 	entry := widget.NewEntry()
-	u.answerEntry = entry
 	entry.SetPlaceHolder("Type exact answer")
 	entry.SetText(u.draft)
 	entry.OnChanged = func(value string) { u.draft = value }
 	entry.OnSubmitted = func(string) { u.advance() }
 
 	action := primaryButton("Submit", u.advance)
-	status := widget.NewLabel("")
-	status.Wrapping = fyne.TextWrapWord
-
 	if u.practice.Err() != nil {
 		entry.Disable()
 		action.Disable()
 	}
 
-	if s.AwaitingContinue() {
-		entry.Disable()
-		action.SetText("Continue")
-		status.SetText("Correct")
-		status.Importance = widget.SuccessImportance
-		if !s.Correct() {
-			status.SetText("Incorrect — expected answer: " + expected)
-			status.Importance = widget.DangerImportance
-		}
-	}
+	panel.Add(entry)
+	panel.Add(action)
+	panel.Add(newSession)
 
-	return container.NewVBox(
-		counter, entry, action, status, dangerButton("Quit", u.quit),
-	)
+	return panel, entry
 }
 
 func (u *ui) advance() {
@@ -337,52 +352,52 @@ func (u *ui) showForegroundError() {
 }
 
 func (u *ui) showSummary() {
-	u.answerEntry = nil
 	s := u.practice.Session()
 	repeat := primaryButton("Repeat missed", u.repeat)
 	if s.MissedCount() == 0 || u.practice.Err() != nil {
 		repeat.Disable()
 	}
 
-	quit := dangerButton("Quit", u.quit)
+	newSession := primaryButton("New Session", u.newSession)
 	u.window.SetContent(container.NewVBox(
 		headingLabel("Round complete"),
 		widget.NewLabel(fmt.Sprintf("Cards: %d", s.Total())),
 		widget.NewLabel(fmt.Sprintf("Missed cards: %d", s.MissedCount())),
-		repeat, quit, u.notice,
+		repeat, newSession, u.notice,
 	))
 }
 
-func (u *ui) quit() {
+func (u *ui) newSession() {
 	u.mu.Lock()
-	err := u.finishLocked()
-	u.mu.Unlock()
+	defer u.mu.Unlock()
 
-	if err == nil {
-		u.exit()
-	}
-}
-
-// exitFunc returns the platform-appropriate way to leave the app after a
-// successful Quit. The Fyne mobile driver drops every event once its last
-// window closes, freezing the UI, so mobile leaves through the OS back action.
-// Other drivers close the window.
-func exitFunc(driver fyne.Driver, window fyne.Window) func() {
-	if mobile, ok := driver.(mobiledriver.Driver); ok {
-		return mobile.GoBack
+	if u.finished || u.practice.Session() == nil {
+		return
 	}
 
-	return window.Close
+	u.practice.EndSession()
+	if u.practice.Err() != nil {
+		u.showPracticeError()
+		u.showPractice()
+
+		return
+	}
+
+	if u.store != nil {
+		u.startupStatistics = u.store.BeginSession()
+	}
+
+	clear(u.selected)
+	u.draft = ""
+	u.notice.SetText("")
+	u.window.Canvas().Unfocus()
+	u.showSelection()
 }
 
 func (u *ui) finish() error {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
-	return u.finishLocked()
-}
-
-func (u *ui) finishLocked() error {
 	if u.finished {
 		return u.finishErr
 	}
@@ -429,8 +444,23 @@ func (u *ui) repeat() {
 	u.presentPractice()
 }
 
-func renderCard(s *session.Session) (string, string) {
+func renderCard(s *session.Session) (*widget.RichText, string) {
+	var segments []widget.RichTextSegment
 	var output strings.Builder
+	flushText := func() {
+		if output.Len() == 0 {
+			return
+		}
+
+		segments = append(segments, &widget.TextSegment{
+			Text: output.String(), Style: widget.RichTextStyleInline,
+		})
+		output.Reset()
+	}
+
+	placeholder := widget.RichTextStyleInline
+	placeholder.ColorName = answerPlaceholder
+
 	var expected string
 	answer := 0
 
@@ -448,7 +478,11 @@ func renderCard(s *session.Session) (string, string) {
 			if _, revealed := s.AnswerResult(answer); revealed {
 				output.WriteString(displayText(part.Content))
 			} else {
-				fmt.Fprintf(&output, "[%d: ???]", answer+1)
+				flushText()
+				segments = append(segments, &widget.TextSegment{
+					Text:  fmt.Sprintf("[%d: ???]", answer+1),
+					Style: placeholder,
+				})
 			}
 
 			answer++
@@ -457,7 +491,9 @@ func renderCard(s *session.Session) (string, string) {
 		output.WriteByte('\n')
 	}
 
-	return output.String(), expected
+	flushText()
+
+	return widget.NewRichText(segments...), expected
 }
 
 func displayText(text string) string {

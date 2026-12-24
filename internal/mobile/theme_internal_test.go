@@ -63,9 +63,4 @@ func TestActionButtonsCarryColor(t *testing.T) {
 	if primary.Importance != widget.HighImportance {
 		t.Error("primary action must use the high importance color")
 	}
-
-	danger := dangerButton("Quit", nil)
-	if danger.Importance != widget.DangerImportance {
-		t.Error("quit action must use the danger importance color")
-	}
 }

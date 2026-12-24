@@ -14,12 +14,13 @@ import (
 
 type statistics = map[model.CardIdentity]model.CardStatistics
 
-// Store holds an exclusive folder lock and the totals loaded before practice.
+// Store holds an exclusive folder lock and the baseline totals for the current session.
 type Store struct {
-	path  string
-	lock  *os.File
-	base  statistics
-	saved statistics
+	path   string
+	lock   *os.File
+	base   statistics
+	saved  statistics
+	latest statistics
 }
 
 func Open(folder string) (*Store, error) {
@@ -48,11 +49,23 @@ func Open(folder string) (*Store, error) {
 // Close releases the lock. Its file remains in place to keep one shared lock inode.
 func (s *Store) Close() error { return s.lock.Close() }
 
-// InitialStatistics returns a copy of the saved totals loaded when the store opened.
-// It excludes current-run results, even after checkpoints have been saved.
+// InitialStatistics returns a copy of the saved totals at the start of this session.
+// It excludes current-session results, even after checkpoints have been saved.
 func (s *Store) InitialStatistics() statistics { return maps.Clone(s.base) }
 
-// Save merges cumulative results from this run with the original stored totals.
+// BeginSession uses the last successful checkpoint as the new baseline.
+// The caller must checkpoint the previous session before starting another.
+func (s *Store) BeginSession() statistics {
+	if s.latest != nil {
+		s.base = s.latest
+		s.latest = nil
+		s.saved = nil
+	}
+
+	return s.InitialStatistics()
+}
+
+// Save merges cumulative results from this session with its starting totals.
 // Repeated saves never add the same submissions or shows twice.
 // Invalid merged rows fail before writing, preserving the previously saved file.
 func (s *Store) Save(results statistics) error {
@@ -76,6 +89,7 @@ func (s *Store) Save(results statistics) error {
 	}
 
 	s.saved = maps.Clone(results)
+	s.latest = merged
 
 	return nil
 }
