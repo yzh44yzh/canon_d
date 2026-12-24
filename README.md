@@ -61,7 +61,7 @@ explicit feedback, round summaries, and missed-card retries in a portrait layout
 Run a development window:
 
 ```sh
-go run ./cmd/android
+make android-run
 ```
 
 Card statistics are saved in the app's private on-device storage and reused on the
@@ -107,12 +107,12 @@ make test             # unit tests and go vet
 make race             # go test -race ./...
 make compile          # unchanged terminal build
 
-make android          # all four ABIs -> cmd/android/Canon_D.apk
+make android-apk      # all four ABIs -> cmd/android/Canon_D.apk
 make android-arm64    # arm64 smoke -> cmd/android/Canon_D_android_arm64.apk
 
 apksigner verify --verbose cmd/android/Canon_D.apk
 adb devices
-adb install -r cmd/android/Canon_D.apk
+make android-install  # install the existing four-ABI APK with adb
 adb shell am start -n com.github.yzh44yzh.canond/org.golang.app.GoNativeActivity
 adb logcat -d -t 200  # check for crashes or startup errors
 ```
