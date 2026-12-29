@@ -6,6 +6,8 @@
 > Conceptual knowledge is not enough. You need conviction that comes from your own experience.
 > Maxim Dorofeev.
 
+<img src="cmd/android/Icon.png" alt="Canon D Icon" width="200">
+
 A terminal and Android tool for active [spaced repetition](https://en.wikipedia.org/wiki/Spaced_repetition).
 
 Most spaced repetition systems use "passive" flashcards. This means you simply read a card and then decide how well you remember the information on it. In fact, you need to make an effort to recall it, and that effort is an essential part of spaced repetition.
