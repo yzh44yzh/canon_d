@@ -292,6 +292,10 @@ func TestConcurrentLifecycleCheckpointsSerializeSaves(t *testing.T) {
 		}
 	}
 
+	fynetest.Tap(findButton(window.Content(), "Continue"))
+	findEntry(window.Content(), "Type exact answer").SetText("two")
+	fynetest.Tap(findButton(window.Content(), "Submit"))
+	fynetest.Tap(findButton(window.Content(), "Continue"))
 	fynetest.Tap(findButton(window.Content(), "New Session"))
 	afterReset := len(saved)
 	lifecycle.background()

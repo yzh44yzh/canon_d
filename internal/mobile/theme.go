@@ -33,8 +33,9 @@ func (t scaledTheme) Color(name fyne.ThemeColorName, variant fyne.ThemeVariant) 
 func (t scaledTheme) Size(name fyne.ThemeSizeName) float32 {
 	size := t.Theme.Size(name)
 	switch name {
-	case theme.SizeNameText, theme.SizeNameHeadingText,
-		theme.SizeNameSubHeadingText, theme.SizeNameCaptionText:
+	case theme.SizeNameHeadingText:
+		return t.Size(theme.SizeNameText) + 3
+	case theme.SizeNameText, theme.SizeNameSubHeadingText, theme.SizeNameCaptionText:
 		return size * textScale
 	}
 

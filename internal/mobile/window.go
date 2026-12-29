@@ -98,6 +98,7 @@ func newWindow(
 	}
 	u.window = application.NewWindow("Canon D")
 	u.notice.Wrapping = fyne.TextWrapWord
+	u.notice.Hide()
 	applyTheme(application)
 
 	lifecycle := application.Lifecycle()
@@ -112,6 +113,15 @@ func newWindow(
 	u.showSelection()
 
 	return u, nil
+}
+
+func (u *ui) setNotice(message string) {
+	u.notice.SetText(message)
+	if message == "" {
+		u.notice.Hide()
+	} else {
+		u.notice.Show()
+	}
 }
 
 func (u *ui) showSelection() {
@@ -180,12 +190,12 @@ func (u *ui) startPractice(limit int) {
 
 	s, err := u.start(u.selectedDecks(), limit, u.startupStatistics)
 	if err != nil {
-		u.notice.SetText(err.Error())
+		u.setNotice(err.Error())
 
 		return
 	}
 
-	u.notice.SetText("")
+	u.setNotice("")
 	u.practice.Start(s)
 	u.presentPractice()
 }
@@ -212,7 +222,16 @@ func (u *ui) showPractice() {
 	body, expected := renderCard(s)
 	body.Wrapping = fyne.TextWrapWord
 
-	header := container.NewVBox(progress, heading)
+	var status fyne.CanvasObject
+	if s.AnswerCount() > 0 {
+		status = widget.NewLabel(fmt.Sprintf(
+			"Answer %d/%d", s.AnswerIndex()+1, s.AnswerCount(),
+		))
+	} else {
+		status = widget.NewLabel("Reading card")
+	}
+
+	header := container.NewVBox(container.NewBorder(nil, nil, nil, status, progress), heading)
 	panel, focus := u.answerPanel(s, displayText(expected))
 	footer := container.NewVBox(panel, u.notice)
 	u.window.SetContent(container.NewBorder(
@@ -240,26 +259,19 @@ func (u *ui) answerPanel(
 	s *session.Session, expected string,
 ) (fyne.CanvasObject, fyne.Focusable) {
 	panel := container.NewVBox()
-	if s.AnswerCount() > 0 {
-		panel.Add(widget.NewLabel(fmt.Sprintf(
-			"Answer %d/%d", s.AnswerIndex()+1, s.AnswerCount(),
-		)))
-	}
-
-	newSession := primaryButton("New Session", u.newSession)
 	if s.AnswerCount() == 0 || s.AwaitingContinue() {
-		status := widget.NewLabel("")
-		status.Wrapping = fyne.TextWrapWord
+		if s.AwaitingContinue() {
+			status := widget.NewLabel("")
+			status.Wrapping = fyne.TextWrapWord
+			if s.Correct() {
+				status.Importance = widget.SuccessImportance
+				status.SetText("Correct")
+			} else {
+				status.Importance = widget.DangerImportance
+				status.SetText("Incorrect — expected answer: " + expected)
+			}
 
-		switch {
-		case s.AnswerCount() == 0:
-			status.SetText("Reading card")
-		case s.Correct():
-			status.Importance = widget.SuccessImportance
-			status.SetText("Correct")
-		default:
-			status.Importance = widget.DangerImportance
-			status.SetText("Incorrect — expected answer: " + expected)
+			panel.Add(status)
 		}
 
 		action := &continueButton{}
@@ -271,9 +283,7 @@ func (u *ui) answerPanel(
 			action.Disable()
 		}
 
-		panel.Add(status)
 		panel.Add(action)
-		panel.Add(newSession)
 
 		return panel, action
 	}
@@ -292,7 +302,6 @@ func (u *ui) answerPanel(
 
 	panel.Add(entry)
 	panel.Add(action)
-	panel.Add(newSession)
 
 	return panel, entry
 }
@@ -317,7 +326,7 @@ func (u *ui) advance() {
 
 func (u *ui) showPracticeError() {
 	if err := u.practice.Err(); err != nil {
-		u.notice.SetText("Save failed: " + err.Error())
+		u.setNotice("Save failed: " + err.Error())
 	}
 }
 
@@ -389,7 +398,7 @@ func (u *ui) newSession() {
 
 	clear(u.selected)
 	u.draft = ""
-	u.notice.SetText("")
+	u.setNotice("")
 	u.window.Canvas().Unfocus()
 	u.showSelection()
 }
@@ -426,7 +435,7 @@ func (u *ui) finish() error {
 		messages = append(messages, "Could not close statistics: "+closeErr.Error())
 	}
 
-	u.notice.SetText(strings.Join(messages, "\n"))
+	u.setNotice(strings.Join(messages, "\n"))
 	u.showCurrentScreen()
 
 	return u.finishErr

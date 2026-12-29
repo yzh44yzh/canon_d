@@ -64,8 +64,8 @@ explicit feedback, round summaries, and missed-card retries in a portrait layout
 Press Enter or tap Submit to replace the input with feedback. Press Enter again
 or tap Continue to clear the feedback and focus the next answer field.
 
-Choose **New Session** during practice or on the summary screen to save progress
-and return to deck selection. All decks start unchecked and the limit resets to 10.
+Choose **New Session** on the results screen to return to deck selection.
+All decks start unchecked and the limit resets to 10.
 
 Run a development window:
 

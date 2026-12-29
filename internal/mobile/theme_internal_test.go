@@ -13,7 +13,7 @@ func TestScaledThemeEnlargesTextSizes(t *testing.T) {
 	scaled := scaledTheme{Theme: base}
 
 	for _, name := range []fyne.ThemeSizeName{
-		theme.SizeNameText, theme.SizeNameHeadingText,
+		theme.SizeNameText,
 		theme.SizeNameSubHeadingText, theme.SizeNameCaptionText,
 	} {
 		want := base.Size(name) * textScale
@@ -40,7 +40,7 @@ func TestScaledThemeLeavesOtherSizesUnchanged(t *testing.T) {
 	}
 }
 
-func TestHeadingLabelIsProminentAndLarge(t *testing.T) {
+func TestHeadingLabelIsBoldAndSlightlyLargerThanBody(t *testing.T) {
 	label := headingLabel("Round complete")
 
 	if label.Text != "Round complete" {
@@ -52,9 +52,11 @@ func TestHeadingLabelIsProminentAndLarge(t *testing.T) {
 	if label.Importance != widget.HighImportance {
 		t.Error("heading must use the primary (high) importance color")
 	}
-	if label.SizeName != theme.SizeNameHeadingText {
-		t.Errorf("heading size name = %q, want %q",
-			label.SizeName, theme.SizeNameHeadingText)
+
+	scaled := scaledTheme{Theme: theme.DefaultTheme()}
+	want := scaled.Size(theme.SizeNameText) + 3
+	if got := scaled.Size(label.SizeName); got != want {
+		t.Errorf("heading size = %v, want %v", got, want)
 	}
 }
 

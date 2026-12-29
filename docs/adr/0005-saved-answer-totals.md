@@ -46,9 +46,9 @@ creates a separate `statistics` directory, and opens the same `history.Store` th
 Mobile history is independent of the terminal history: there is no migration, import,
 export, account, network service, external-storage access, or second active writer.
 The five-column CSV, validation, cumulative merge, locking, atomic replacement, and
-file sync remain unchanged. The app checkpoints completed rounds and partial
-results when the user chooses New Session. A successful checkpoint becomes the
-starting point for the next session. The store keeps its lock while the user
+file sync remain unchanged. The app checkpoints each completed round. Choosing
+New Session on the results screen uses the saved totals as the starting point
+for the next session. The store keeps its lock while the user
 selects decks. A failed checkpoint leaves practice on screen with a save error
 and blocks further transitions. Closing the window checkpoints any active session
 and releases the store once.

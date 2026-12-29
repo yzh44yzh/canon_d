@@ -124,7 +124,7 @@ func TestHistorySurvivesRestartsWithoutDoubleCounting(t *testing.T) {
 	}
 }
 
-func TestNewSessionDuringFeedbackSavesPartialResults(t *testing.T) {
+func TestNewSessionPreservesCompletedAndPartialResults(t *testing.T) {
 	root := t.TempDir()
 	application := storageApp{
 		storage: fixedStorage{root: storage.NewFileURI(root)},
@@ -135,11 +135,15 @@ func TestNewSessionDuringFeedbackSavesPartialResults(t *testing.T) {
 	}
 
 	snapshot := []model.Deck{
-		parser.MakeDeck("partial.md", "# Two\nFirst `one`, then `two`.\n"),
+		parser.MakeDeck("a.md", "# Card\nAnswer `one`.\n"),
 	}
 	window := testWindowWithHistory(t, snapshot, store)
 	startFirstDeck(window)
 	entry := findEntry(window.Content(), "Type exact answer")
+	if findButton(window.Content(), "New Session") != nil {
+		t.Fatal("New Session must be absent during answer entry")
+	}
+
 	entry.SetText("one")
 	fynetest.Tap(findButton(window.Content(), "Submit"))
 
@@ -148,13 +152,18 @@ func TestNewSessionDuringFeedbackSavesPartialResults(t *testing.T) {
 		t.Fatal("submission must not save")
 	}
 
+	if findButton(window.Content(), "New Session") != nil {
+		t.Fatal("New Session must be absent during feedback")
+	}
+
+	fynetest.Tap(findButton(window.Content(), "Continue"))
 	fynetest.Tap(findButton(window.Content(), "New Session"))
 	if findLabel(window.Content(), "Select Decks") == nil {
 		t.Fatal("New Session must return to deck selection")
 	}
 
 	if _, err := os.Stat(path); err != nil {
-		t.Fatal("missing partial checkpoint", err)
+		t.Fatal("missing completed round checkpoint", err)
 	}
 
 	startFirstDeck(window)
@@ -165,7 +174,6 @@ func TestNewSessionDuringFeedbackSavesPartialResults(t *testing.T) {
 
 	entry.SetText("wrong")
 	fynetest.Tap(findButton(window.Content(), "Submit"))
-	fynetest.Tap(findButton(window.Content(), "New Session"))
 	window.Close()
 
 	reopened, err := mobile.OpenHistory(application)
@@ -174,7 +182,7 @@ func TestNewSessionDuringFeedbackSavesPartialResults(t *testing.T) {
 	}
 	defer reopened.Close()
 
-	id := model.CardIdentity{Deck: "partial.md", Header: "Two"}
+	id := model.CardIdentity{Deck: "a.md", Header: "Card"}
 	want := model.CardStatistics{Shows: 2, CorrectAnswers: 1, IncorrectAnswers: 1}
 	if diff := cmp.Diff(want, reopened.InitialStatistics()[id]); diff != "" {
 		t.Errorf("partial checkpoint (-want +got):\n%s", diff)

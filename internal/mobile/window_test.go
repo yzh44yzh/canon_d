@@ -454,6 +454,10 @@ func TestNewSessionFromSummary(t *testing.T) {
 	}
 	window := testWindowWithSave(t, snapshot, save)
 	startFirstDeck(window)
+	if findButton(window.Content(), "New Session") != nil {
+		t.Fatal("New Session must be absent on reading cards")
+	}
+
 	fynetest.Tap(findButton(window.Content(), "Continue"))
 
 	if len(saved) != 1 {
@@ -533,5 +537,31 @@ func TestRepeatMissedStartsFreshRoundWithoutCheckpoint(t *testing.T) {
 	want := model.CardStatistics{Shows: 2, CorrectAnswers: 1, IncorrectAnswers: 1}
 	if diff := cmp.Diff(want, saved[1][id]); diff != "" {
 		t.Errorf("retry statistics (-want +got):\n%s", diff)
+	}
+}
+
+func TestCardFillsAvailableHeight(t *testing.T) {
+	window := testWindow(t, []model.Deck{
+		parser.MakeDeck("a.md", "# A\nAnswer `one`.\n"),
+	})
+	startFirstDeck(window)
+
+	content := window.Content()
+	scroll := findWidget(content, func(*container.Scroll) bool { return true })
+	heading := findLabel(content, "A")
+	progress := findLabel(content, "a.md · Card 1/1")
+	counter := findLabel(content, "Answer 1/1")
+	entry := findEntry(content, "Type exact answer")
+	submit := findButton(content, "Submit")
+
+	for _, height := range []float32{540, 850} {
+		window.Resize(fyne.NewSize(430, height))
+		header := max(progress.MinSize().Height, counter.MinSize().Height)
+		header += heading.MinSize().Height
+		footer := entry.MinSize().Height + submit.MinSize().Height
+		want := content.Size().Height - header - footer - 4*theme.Padding()
+		if got := scroll.Size().Height; got != want {
+			t.Errorf("window height %v: card height = %v, want %v", height, got, want)
+		}
 	}
 }
